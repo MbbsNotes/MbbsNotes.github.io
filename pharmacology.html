@@ -17,7 +17,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 input,textarea{font:inherit;color:var(--text)}
 a{color:inherit}
 .wrap{max-width:768px;margin:0 auto;padding:0 16px 120px}
-.topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:16px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px}
 .langtog{display:flex;border-radius:999px;background:var(--surface);padding:4px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .langtog button{border-radius:999px;padding:6px 14px;font-size:14px;font-weight:700;color:var(--dim);min-height:36px}
 .langtog button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
@@ -38,17 +38,17 @@ h1.display{font-family:"Bricolage Grotesque","Public Sans",sans-serif;font-size:
 .btn:disabled{opacity:.45;cursor:default}
 .btn-row{display:grid;gap:10px;margin-top:14px}
 @media(min-width:560px){.btn-row.two{grid-template-columns:1fr 1fr}}
-.today-card{padding:14px 16px}
+.today-card{padding:12px 14px}
 .today-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .today-chip{display:inline-flex;align-items:center;gap:5px;background:var(--surface2);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:600;color:var(--dim);white-space:nowrap}
 .today-chip strong{color:var(--text);font-size:14px}
-.today-main{display:flex;align-items:center;gap:12px;margin-top:8px}
-.today-card .big-num{font-size:38px}
+.today-main{display:flex;align-items:center;gap:12px;margin-top:6px}
+.today-card .big-num{font-size:34px}
 .today-hint{flex:1;min-width:0;margin:0;color:var(--dim);font-size:13.5px;line-height:1.45}
 .today-hint b{color:var(--text)}
 .today-card .stat .n{font-size:17px}
-.today-btns{grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.today-btns .btn{padding:10px;font-size:13.5px;min-height:46px;line-height:1.25}
+.today-btns{grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.today-btns .btn{padding:9px 8px;font-size:13.5px;min-height:42px;line-height:1.25;white-space:nowrap}
 .today-btns .btn svg{flex:none}
 .wa-banner{display:flex;align-items:center;gap:10px;background:#0e7a6d;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none;margin-top:12px;animation:wa-blink 1.2s ease-in-out infinite}
 .wa-banner .ic{background:rgba(255,255,255,.2);border-radius:10px;padding:6px;display:flex;flex:none}
@@ -64,6 +64,35 @@ h2.sec{font-family:"Bricolage Grotesque",sans-serif;font-size:21px;font-weight:7
 .tool .ic{background:var(--surface2);color:var(--accent);border-radius:12px;padding:9px;display:flex;flex:none}
 .tool b{display:block;font-size:15px}.tool span{display:block;font-size:13px;color:var(--dim);margin-top:2px;line-height:1.4}
 .tool .chev{margin-left:auto;color:var(--dim);flex:none}
+/* Compact home page: one-line heading, folded notice, small tiles */
+.home-head .kicker{margin:14px 0 4px}
+h1.display.home-title{font-size:clamp(17px,5vw,30px);line-height:1.12;white-space:nowrap;letter-spacing:-.01em;margin:0 0 4px}
+.home-head .sub{margin:0;font-size:14.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notice-fold{display:block;padding:9px 12px;margin:10px 0;border-radius:12px}
+.notice-fold summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-size:13px;font-weight:600;white-space:nowrap;min-height:24px}
+.notice-fold summary::-webkit-details-marker{display:none}
+.notice-fold summary .fold-label{overflow:hidden;text-overflow:ellipsis}
+.notice-fold summary>svg{flex:none;color:var(--amber)}
+.notice-fold .fold-chev{margin-left:auto;display:flex;color:var(--amber);transition:transform .18s ease}
+.notice-fold[open] .fold-chev{transform:rotate(90deg)}
+.notice-fold p{margin:8px 0 2px;font-size:13px;line-height:1.5}
+.today-due{margin:0;font-size:15px;font-weight:800;line-height:1.25}
+.today-sub{margin:1px 0 0;color:var(--dim);font-size:12.5px;line-height:1.4}
+.wa-banner-single{padding:11px 14px;margin-top:10px}
+.wa-banner-single b{font-size:15px}
+h2.sec.home-sec{font-size:19px;margin:18px 0 10px}
+.tools-compact{grid-template-columns:1fr 1fr;gap:8px}
+.tools-compact .tool{display:block;padding:12px 13px;border-radius:16px;min-height:72px}
+.tools-compact .tool b{font-size:14.5px;line-height:1.3}
+.tools-compact .tool span{display:block;font-size:12.5px;color:var(--dim);margin-top:3px;line-height:1.4}
+.tools-compact .tool-wide{grid-column:1/-1;min-height:0}
+.home .mnemonic{margin-top:16px;padding:14px 16px;border-radius:16px}
+.home .mnemonic .t{font-size:20px;margin:4px 0}
+.home .chapters{gap:8px}
+.home .chapter{padding:11px 13px;border-radius:16px}
+.home .ch-num{width:38px;height:38px;border-radius:11px;font-size:16px}
+.home .coverage{margin-top:18px}
+@media (prefers-reduced-motion:reduce){.notice-fold .fold-chev{transition:none}}
 .mnemonic{background:var(--accent);color:var(--on-accent);border-radius:20px;padding:18px;margin-top:26px}
 .mnemonic .k{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.08em;opacity:.85}
 .mnemonic .t{font-family:"Bricolage Grotesque",sans-serif;font-size:24px;font-weight:800;margin:6px 0}
@@ -1133,7 +1162,7 @@ const hi = {
     whatsappSub: "Updates ke liye WhatsApp channel join karo",
     homeKicker: (pyqs) => `TUMHARI PDF SE · 14 CHAPTERS · ${pyqs} PYQs`,
     homeTitle: "Pharmacology, ab yaad rahegi.",
-    homeSub: "Ratta nahi — roz thoda recall. Jo bhoolte ho, wahi card baar-baar aayega.",
+    homeSub: "Ratta nahi — roz thoda recall.",
     todayRevision: "Aaj ka revision",
     cardsDue: "cards due",
     todayDone: (n) => `Aaj ${n} cards kar liye. Bahut badhiya!`,
@@ -1141,14 +1170,14 @@ const hi = {
     streakDays: "din ki streak",
     cardsMastered: "cards pakke",
     startRevision: "Revision shuru karo",
-    mixedQuiz: "Mixed PYQ quiz — 10 sawal",
+    mixedQuiz: "Mixed PYQ quiz",
     lastScore: (score, total) => ` · last score ${score}/${total}`,
     mnemonicOfDay: "AAJ KA MNEMONIC",
     chaptersInOrder: "Chapters — PDF ke order mein",
     pdfCoverage: "PDF coverage",
     sourceNote: "Content tumhari PDF \"Pharmacology Quick Revision Notes\" (115 pages, 14 chapters) se bana hai. Quiz mein PDF ke Previous Year Questions hain, page number ke saath.",
     coverageBody: (flagged) => `Saare 14 chapters included hain. ${flagged} PYQs image/figure-based the — bina figure ke galat hote, isliye quiz se bahar rakhe hain (chapter page par count dikhta hai). Kuch tables PDF mein do-column layout ki wajah se app mein summary form mein hain; pura detail ke liye original PDF app ke andar hi khul jayegi — har card aur chapter par page button hai.`,
-    toolsTitle: "Perfect revision tools",
+    toolsTitle: "Revision tools",
     toolDoc: "Drug of Choice list",
     toolDocSub: "Condition-wise DOC, PDF page ke saath",
     toolSide: "Side effects revision",
@@ -1342,7 +1371,7 @@ const en = {
     whatsappSub: "Join WhatsApp channel for updates",
     homeKicker: (pyqs) => `FROM YOUR PDF · 14 CHAPTERS · ${pyqs} PYQs`,
     homeTitle: "Pharmacology, finally remembered.",
-    homeSub: "No cramming — a little recall daily. The cards you forget come back again and again.",
+    homeSub: "No cramming — a little recall daily.",
     todayRevision: "Today's revision",
     cardsDue: "cards due",
     todayDone: (n) => `${n} cards done today. Great going!`,
@@ -1350,14 +1379,14 @@ const en = {
     streakDays: "day streak",
     cardsMastered: "cards mastered",
     startRevision: "Start revision",
-    mixedQuiz: "Mixed PYQ quiz — 10 questions",
+    mixedQuiz: "Mixed PYQ quiz",
     lastScore: (score, total) => ` · last score ${score}/${total}`,
     mnemonicOfDay: "MNEMONIC OF THE DAY",
     chaptersInOrder: "Chapters — in PDF order",
     pdfCoverage: "PDF coverage",
     sourceNote: "Content is built from your PDF \"Pharmacology Quick Revision Notes\" (115 pages, 14 chapters). The quiz has the PDF's Previous Year Questions with page numbers.",
     coverageBody: (flagged) => `All 14 chapters are included. ${flagged} PYQs were image/figure-based — without the figure they would be wrong, so they are kept out of the quiz (the count shows on each chapter page). Some two-column tables appear in summary form; for full detail the original PDF opens inside the app — every card and chapter has a page button.`,
-    toolsTitle: "Perfect revision tools",
+    toolsTitle: "Revision tools",
     toolDoc: "Drug of Choice list",
     toolDocSub: "Condition-wise DOC with PDF page",
     toolSide: "Side effects revision",
@@ -1556,6 +1585,17 @@ var EXTRA = {
   hi: {
     saveNote: "Tumhara progress, streak, highlights aur custom cards sirf isi browser/device mein save hote hain — dusre phone ya browser mein nahi dikhenge. Browser data clear karne par progress bhi clear ho jayega.",
     saveFail: "Is browser mein save nahi ho pa raha (private mode?). Progress sirf is session tak rahega.",
+    saveNoteShort: "Progress sirf isi device mein save hota hai",
+    saveFailShort: "Save nahi ho pa raha — detail dekho",
+    toolPdfShort: "Notes PDF", toolPdfShortSub: "115 pages + highlighter",
+    toolCustomShort: "Custom module", toolCustomShortSub: "Apna test banao",
+    toolDocShort: "Drug of Choice", toolSideShort: "Side effects",
+    toolAntidoteShort: "Antidotes", toolDailyShort: "Daily MCQ",
+    toolDailyShortSub: "10 sawal + streak",
+    toolWeakShort: "Weak chapter", toolWeakShortSub: "Data se pata karo",
+    entriesWord: "entries",
+    todayDoneShort: function (n) { return "aaj " + n + " cards"; },
+    dailyDoneShort: function (score, total, streak) { return score + "/" + total + " · " + streak + " din streak"; },
     pdfOpenDirect: "PDF seedha kholo",
     pdfLoadFail: "PDF reader load nahi hua. Neeche wale link se PDF seedha khol sakte ho.",
     dailyHistory: "Pichhle challenges",
@@ -1568,6 +1608,17 @@ var EXTRA = {
   en: {
     saveNote: "Your progress, streak, highlights and custom cards are saved only in this browser/device — they will not appear on another phone or browser. Clearing browser data will clear your progress too.",
     saveFail: "Saving is not working in this browser (private mode?). Progress will last only for this session.",
+    saveNoteShort: "Progress is saved only on this device",
+    saveFailShort: "Saving is not working — see detail",
+    toolPdfShort: "Notes PDF", toolPdfShortSub: "115 pages + highlighter",
+    toolCustomShort: "Custom module", toolCustomShortSub: "Build your test",
+    toolDocShort: "Drug of Choice", toolSideShort: "Side effects",
+    toolAntidoteShort: "Antidotes", toolDailyShort: "Daily MCQ",
+    toolDailyShortSub: "10 questions + streak",
+    toolWeakShort: "Weak chapter", toolWeakShortSub: "Find it from your data",
+    entriesWord: "entries",
+    todayDoneShort: function (n) { return n + " cards today"; },
+    dailyDoneShort: function (score, total, streak) { return score + "/" + total + " · " + streak + " day streak"; },
     pdfOpenDirect: "Open the PDF directly",
     pdfLoadFail: "The PDF reader could not load. You can open the PDF directly from the link below.",
     dailyHistory: "Previous challenges",
@@ -1777,8 +1828,10 @@ function seededShuffle(arr, seedText) {
 
 /* ---------------- Views ---------------- */
 function saveNotice() {
-  return '<div class="notice" role="note">' + icon("info", 19) + "<span>" +
-    esc(saveFailed ? x().saveFail : x().saveNote) + "</span></div>";
+  return '<details class="notice notice-fold"><summary>' + icon("info", 17) +
+    '<span class="fold-label">' + esc(saveFailed ? x().saveFailShort : x().saveNoteShort) + "</span>" +
+    '<span class="fold-chev">' + icon("chevR", 16) + "</span></summary><p>" +
+    esc(saveFailed ? x().saveFail : x().saveNote) + "</p></details>";
 }
 function chapterRows() {
   var str = s();
@@ -1805,39 +1858,42 @@ function viewHome() {
   var dStreak = dailyStreak();
   var weakest = hasWeakData() ? computeWeakness()[0] : null;
   var mnTopic = topics()[Math.floor(Date.now() / DAY) % topics().length];
+  var ex = x();
   var tools = [
-    ["pdf", "book", str.toolPdf, str.toolPdfSub],
-    ["custom", "sliders", str.toolCustom, str.toolCustomSub],
-    ["daily", "calendar", str.toolDaily, dailyRecord ? str.dailyDoneToday(dailyRecord.score, dailyRecord.total, dStreak) : str.dailyPending(dStreak)],
-    ["doc", "list", str.toolDoc, str.toolDocSub],
-    ["side", "alert", str.toolSide, str.toolSideSub],
-    ["antidote", "shield", str.toolAntidote, str.toolAntidoteSub],
-    ["weak", "chart", str.toolWeak, weakest ? str.weakTop(weakest.title) : str.toolWeakSub]
+    ["pdf", ex.toolPdfShort, ex.toolPdfShortSub, str.toolPdf, str.toolPdfSub],
+    ["custom", ex.toolCustomShort, ex.toolCustomShortSub, str.toolCustom, str.toolCustomSub],
+    ["doc", ex.toolDocShort, DOC_LIST.length + " " + ex.entriesWord, str.toolDoc, str.toolDocSub],
+    ["antidote", ex.toolAntidoteShort, ANTIDOTES.length + " " + ex.entriesWord, str.toolAntidote, str.toolAntidoteSub],
+    ["side", ex.toolSideShort, SIDE_EFFECTS.length + " " + ex.entriesWord, str.toolSide, str.toolSideSub],
+    ["daily", ex.toolDailyShort, dailyRecord ? ex.dailyDoneShort(dailyRecord.score, dailyRecord.total, dStreak) : ex.toolDailyShortSub,
+      str.toolDaily, dailyRecord ? str.dailyDoneToday(dailyRecord.score, dailyRecord.total, dStreak) : str.dailyPending(dStreak)],
+    ["weak", ex.toolWeakShort, weakest ? weakest.title : ex.toolWeakShortSub,
+      str.toolWeak, weakest ? str.weakTop(weakest.title) : str.toolWeakSub, "tool-wide"]
   ];
-  return "<header><p class=\"kicker\">" + esc(str.homeKicker(TOTAL_PYQS)) + '</p><h1 class="display">' + esc(str.homeTitle) +
+  return '<div class="home"><header class="home-head"><p class="kicker">' + esc(str.homeKicker(TOTAL_PYQS)) + '</p><h1 class="display home-title">' + esc(str.homeTitle) +
     '</h1><p class="sub">' + esc(str.homeSub) + "</p></header>" + saveNotice() +
     '<section class="card today-card" aria-label="' + esc(str.todayRevision) + '">' +
     '<div class="today-top"><p class="kicker" style="margin:0">' + esc(str.todayRevision.toUpperCase()) + '</p>' +
     '<span class="today-chip">' + icon("flame", 15) + "<strong>" + streak + "</strong> " + esc(str.streakDays) + "</span></div>" +
-    '<div class="today-main"><div class="big-num">' + due + '</div>' +
-    '<p class="today-hint"><b>' + esc(str.cardsDue) + "</b> · " +
-    esc(todayReviews > 0 ? str.todayDone(todayReviews) : str.firstCardHint) + "</p>" +
-    '<div class="stat"><span class="n">' + mastered + "/" + cards.length + '</span><span class="muted small">' + esc(str.cardsMastered) + "</span></div></div>" +
-    '<div class="btn-row today-btns"><button type="button" class="btn btn-primary" data-action="start-revision">' + icon("zap", 18) + esc(str.startRevision) + "</button>" +
-    '<button type="button" class="btn btn-ghost" data-action="mixed-quiz">' + icon("target", 18) + esc(str.mixedQuiz) +
-    (lastQuiz ? esc(str.lastScore(lastQuiz.score, lastQuiz.total)) : "") + "</button></div></section>" +
-    '<a class="wa-banner" href="' + WHATSAPP_URL + '" target="_blank" rel="noreferrer" aria-label="' + esc(str.whatsappJoin) + '">' +
-    '<span class="ic">' + icon("chat", 18) + "</span><span><b>" + esc(str.whatsappJoin) + "</b><span>" + esc(str.whatsappSub) + "</span></span>" +
+    '<div class="today-main"><div class="big-num">' + due + '</div><div>' +
+    '<p class="today-due">' + esc(str.cardsDue) + "</p>" +
+    '<p class="today-sub">' + mastered + "/" + cards.length + " " + esc(str.cardsMastered) +
+    (todayReviews > 0 ? " · " + esc(ex.todayDoneShort(todayReviews)) : "") +
+    (lastQuiz ? esc(str.lastScore(lastQuiz.score, lastQuiz.total)) : "") + "</p></div></div>" +
+    '<div class="btn-row today-btns"><button type="button" class="btn btn-primary" data-action="start-revision">' + esc(str.startRevision) + "</button>" +
+    '<button type="button" class="btn btn-ghost" data-action="mixed-quiz">' + esc(str.mixedQuiz) + "</button></div></section>" +
+    '<a class="wa-banner wa-banner-single" href="' + WHATSAPP_URL + '" target="_blank" rel="noreferrer" aria-label="' + esc(str.whatsappJoin + " — " + str.whatsappSub) + '">' +
+    "<b>" + esc(str.whatsappJoin) + "</b>" +
     '<span class="chev">' + icon("chevR", 16) + "</span></a>" +
-    '<h2 class="sec">' + esc(str.toolsTitle) + '</h2><div class="tools">' +
+    '<h2 class="sec home-sec">' + esc(str.toolsTitle) + '</h2><div class="tools tools-compact">' +
     tools.map(function (t) {
-      return '<button type="button" class="tool" data-action="tool" data-id="' + t[0] + '" aria-label="' + esc(t[2]) + '">' +
-        '<span class="ic">' + icon(t[1], 22) + "</span><span><b>" + esc(t[2]) + "</b><span>" + esc(t[3]) + '</span></span><span class="chev">' + icon("chevR", 18) + "</span></button>";
+      return '<button type="button" class="tool' + (t[5] ? " " + t[5] : "") + '" data-action="tool" data-id="' + t[0] + '" aria-label="' + esc(t[3] + ". " + t[4]) + '">' +
+        "<b>" + esc(t[1]) + "</b><span>" + esc(t[2]) + "</span></button>";
     }).join("") + "</div>" +
     '<section class="mnemonic"><p class="k">' + esc(str.mnemonicOfDay) + " · CH " + mnTopic.chapter + " · PDF p." + mnTopic.mnemonic.page + "</p>" +
     '<p class="t">' + esc(mnTopic.mnemonic.text) + "</p><p>" + esc(mnTopic.mnemonic.decode) + "</p></section>" +
-    '<h2 class="sec">' + esc(str.chaptersInOrder) + "</h2>" + chapterRows() +
-    '<section class="coverage"><b>' + esc(str.pdfCoverage) + "</b><p>" + esc(str.sourceNote) + "</p><p>" + esc(str.coverageBody(TOTAL_FLAGGED)) + "</p></section>";
+    '<h2 class="sec home-sec">' + esc(str.chaptersInOrder) + "</h2>" + chapterRows() +
+    '<section class="coverage"><b>' + esc(str.pdfCoverage) + "</b><p>" + esc(str.sourceNote) + "</p><p>" + esc(str.coverageBody(TOTAL_FLAGGED)) + "</p></section></div>";
 }
 function viewChapters() {
   var str = s();
