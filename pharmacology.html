@@ -21,7 +21,7 @@ a{color:inherit}
 .langtog{display:flex;border-radius:999px;background:var(--surface);padding:4px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .langtog button{border-radius:999px;padding:6px 14px;font-size:14px;font-weight:700;color:var(--dim);min-height:36px}
 .langtog button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
-.wa-top{display:flex;align-items:center;gap:5px;border-radius:999px;background:#0e7a6d;padding:6px 12px;font-size:13px;font-weight:700;color:#fff;text-decoration:none;min-height:36px}
+.wa-top{display:flex;align-items:center;gap:5px;border-radius:999px;background:#0e7a6d;padding:6px 12px;font-size:13px;font-weight:700;color:#fff;text-decoration:none;min-height:36px;animation:wa-blink 1.2s ease-in-out infinite}
 .kicker{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--dim);margin:26px 0 6px}
 h1.display{font-family:"Bricolage Grotesque","Public Sans",sans-serif;font-size:clamp(30px,7vw,44px);line-height:1.05;margin:0 0 8px;font-weight:800}
 .sub{color:var(--dim);margin:0 0 16px;line-height:1.5}
@@ -44,7 +44,7 @@ h1.display{font-family:"Bricolage Grotesque","Public Sans",sans-serif;font-size:
 .wa-banner .chev{margin-left:auto;flex:none;display:flex}
 .wa-top:focus-visible,.wa-banner:focus-visible{outline:3px solid #25d366;outline-offset:3px}
 @keyframes wa-blink{0%,100%{background-color:#0e7a6d;box-shadow:0 0 0 0 rgba(37,211,102,.55)}50%{background-color:#128c4b;box-shadow:0 0 0 9px rgba(37,211,102,0)}}
-.wa-banner:hover,.wa-banner:focus-visible{animation-play-state:paused}
+.wa-banner:hover,.wa-banner:focus-visible,.wa-top:hover,.wa-top:focus-visible{animation-play-state:paused}
 h2.sec{font-family:"Bricolage Grotesque",sans-serif;font-size:21px;font-weight:700;margin:30px 0 12px}
 .tools{display:grid;gap:10px}
 @media(min-width:640px){.tools{grid-template-columns:1fr 1fr}}
@@ -195,7 +195,7 @@ a.wa-banner:active{transform:scale(.985)}
 button:disabled:active{transform:none}
 @media (prefers-reduced-motion:reduce){
   button,a.wa-top,a.wa-banner,[role="button"]{transition:none}
-  .wa-banner{animation:none}
+  .wa-banner,.wa-top{animation:none}
   button:not(:disabled):active,a.wa-top:active,a.wa-banner:active,[role="button"]:active{transform:none}
 }
 </style>
