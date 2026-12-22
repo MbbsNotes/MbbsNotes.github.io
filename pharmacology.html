@@ -83,6 +83,8 @@ h1.display.home-title{font-size:clamp(17px,5vw,30px);line-height:1.12;white-spac
 .join-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .join-btn{margin-top:0;justify-content:center;gap:7px;padding:9px 6px;border-radius:13px;min-height:44px;text-align:center}
 .join-btn .ic{padding:4px;border-radius:8px}
+.join-btn .ic.brand{background:transparent;padding:0;border-radius:0}
+.join-btn .ic.brand svg,.wa-top svg{display:block;flex:none}
 .join-btn b{font-size:12.5px;letter-spacing:.02em;white-space:nowrap}
 .join-wa{animation:wa-blink 2.4s ease-in-out infinite}
 .join-tg{background:#1b7fb8;animation:tg-blink 2.4s ease-in-out -1.2s infinite}
@@ -1730,6 +1732,19 @@ var ICONS = {
 function icon(name, size) {
   return '<svg width="' + (size || 22) + '" height="' + (size || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICONS[name] + '"/></svg>';
 }
+/* WhatsApp / Telegram logos for the join buttons: white glyph, brand-colour detail */
+function brandIcon(name, size) {
+  var s = size || 22;
+  if (name === "whatsapp") {
+    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+      '<path fill="#fff" d="M12 2.6a9.4 9.4 0 0 0-8.05 14.25L2.6 21.4l4.65-1.22A9.4 9.4 0 1 0 12 2.6z"/>' +
+      '<path fill="#0e7a6d" transform="translate(4.85 4.65) scale(.6)" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>';
+  }
+  return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+    '<circle cx="12" cy="12" r="9.4" fill="#fff"/>' +
+    '<path fill="#1b7fb8" d="M17.9 5.6 5.2 10.5c-.8.32-.78 1.55.12 1.82l3.2 1 1.24 3.86c.24.74 1.14.95 1.68.38l1.78-1.9 3.3 2.44c.64.47 1.56.15 1.75-.62l1.9-10.3c.16-.86-.72-1.52-1.49-1.28z"/>' +
+    '<path d="M9.3 13.25 16.85 7.15" stroke="#fff" stroke-width=".9" stroke-linecap="round" fill="none"/></svg>';
+}
 function shuffle(arr) {
   var a = arr.slice();
   for (var i = a.length - 1; i > 0; i--) {
@@ -1902,9 +1917,9 @@ function viewHome() {
     '<button type="button" class="btn btn-ghost" data-action="mixed-quiz">' + esc(str.mixedQuiz) + "</button></div></section>" +
     '<div class="join-row">' +
     '<a class="wa-banner join-btn join-wa" href="' + WHATSAPP_URL + '" target="_blank" rel="noreferrer" aria-label="' + esc(str.whatsappJoin + " — " + str.whatsappSub) + '">' +
-    '<span class="ic">' + icon("chat", 15) + "</span><b>" + esc(str.whatsappJoinShort) + "</b></a>" +
+    '<span class="ic brand">' + brandIcon("whatsapp", 23) + "</span><b>" + esc(str.whatsappJoinShort) + "</b></a>" +
     '<a class="wa-banner join-btn join-tg" href="' + TELEGRAM_URL + '" target="_blank" rel="noreferrer" aria-label="' + esc(str.telegramJoin + " — " + str.telegramSub) + '">' +
-    '<span class="ic">' + icon("send", 15) + "</span><b>" + esc(str.telegramJoinShort) + "</b></a></div>" +
+    '<span class="ic brand">' + brandIcon("telegram", 23) + "</span><b>" + esc(str.telegramJoinShort) + "</b></a></div>" +
     '<h2 class="sec home-sec">' + esc(str.toolsTitle) + '</h2><div class="tools tools-compact">' +
     tools.map(function (t) {
       return '<button type="button" class="tool' + (t[5] ? " " + t[5] : "") + '" data-action="tool" data-id="' + t[0] + '" aria-label="' + esc(t[3] + ". " + t[4]) + '">' +
@@ -2520,7 +2535,7 @@ function render() {
     '<div class="langtog" role="group" aria-label="' + esc(str.langLabel) + '">' +
     '<button type="button" data-action="lang" data-id="en" aria-pressed="' + (lang() === "en") + '" aria-label="English explanations">English</button>' +
     '<button type="button" data-action="lang" data-id="hi" aria-pressed="' + (lang() === "hi") + '" aria-label="Hinglish explanations">Hinglish</button></div>' +
-    '<a class="wa-top" href="' + WHATSAPP_URL + '" target="_blank" rel="noreferrer" aria-label="' + esc(str.whatsappJoin) + '">' + icon("chat", 15) + "WhatsApp</a></div>" +
+    '<a class="wa-top" href="' + WHATSAPP_URL + '" target="_blank" rel="noreferrer" aria-label="' + esc(str.whatsappJoin) + '">' + brandIcon("whatsapp", 18) + "WhatsApp</a></div>" +
     "<main>" + main + "</main></div>" +
     '<nav class="bottomnav" aria-label="Main"><div class="inner">' +
     nav.map(function (n) {
