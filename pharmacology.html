@@ -38,6 +38,18 @@ h1.display{font-family:"Bricolage Grotesque","Public Sans",sans-serif;font-size:
 .btn:disabled{opacity:.45;cursor:default}
 .btn-row{display:grid;gap:10px;margin-top:14px}
 @media(min-width:560px){.btn-row.two{grid-template-columns:1fr 1fr}}
+.today-card{padding:14px 16px}
+.today-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.today-chip{display:inline-flex;align-items:center;gap:5px;background:var(--surface2);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:600;color:var(--dim);white-space:nowrap}
+.today-chip strong{color:var(--text);font-size:14px}
+.today-main{display:flex;align-items:center;gap:12px;margin-top:8px}
+.today-card .big-num{font-size:38px}
+.today-hint{flex:1;min-width:0;margin:0;color:var(--dim);font-size:13.5px;line-height:1.45}
+.today-hint b{color:var(--text)}
+.today-card .stat .n{font-size:17px}
+.today-btns{grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.today-btns .btn{padding:10px;font-size:13.5px;min-height:46px;line-height:1.25}
+.today-btns .btn svg{flex:none}
 .wa-banner{display:flex;align-items:center;gap:10px;background:#0e7a6d;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none;margin-top:12px;animation:wa-blink 1.2s ease-in-out infinite}
 .wa-banner .ic{background:rgba(255,255,255,.2);border-radius:10px;padding:6px;display:flex;flex:none}
 .wa-banner b{font-size:14.5px;letter-spacing:.01em;line-height:1.25}.wa-banner span{display:block;font-size:12.5px;font-weight:600;opacity:.92;margin-top:1px;line-height:1.3}
@@ -1804,14 +1816,15 @@ function viewHome() {
   ];
   return "<header><p class=\"kicker\">" + esc(str.homeKicker(TOTAL_PYQS)) + '</p><h1 class="display">' + esc(str.homeTitle) +
     '</h1><p class="sub">' + esc(str.homeSub) + "</p></header>" + saveNotice() +
-    '<section class="card" aria-label="' + esc(str.todayRevision) + '"><div class="today-grid"><div>' +
-    '<p class="kicker" style="margin:0 0 4px">' + esc(str.todayRevision.toUpperCase()) + '</p>' +
-    '<div class="big-num">' + due + '</div><p class="muted" style="margin:4px 0 0">' + esc(str.cardsDue) + " · " +
-    esc(todayReviews > 0 ? str.todayDone(todayReviews) : str.firstCardHint) + "</p></div>" +
-    '<div><div class="stat"><span class="n">' + icon("flame", 22) + streak + '</span><span class="muted small">' + esc(str.streakDays) + "</span></div>" +
-    '<div class="stat" style="margin-top:12px"><span class="n">' + mastered + "/" + cards.length + '</span><span class="muted small">' + esc(str.cardsMastered) + "</span></div></div></div>" +
-    '<div class="btn-row"><button type="button" class="btn btn-primary" data-action="start-revision">' + icon("zap", 20) + esc(str.startRevision) + "</button>" +
-    '<button type="button" class="btn btn-ghost" data-action="mixed-quiz">' + icon("target", 20) + esc(str.mixedQuiz) +
+    '<section class="card today-card" aria-label="' + esc(str.todayRevision) + '">' +
+    '<div class="today-top"><p class="kicker" style="margin:0">' + esc(str.todayRevision.toUpperCase()) + '</p>' +
+    '<span class="today-chip">' + icon("flame", 15) + "<strong>" + streak + "</strong> " + esc(str.streakDays) + "</span></div>" +
+    '<div class="today-main"><div class="big-num">' + due + '</div>' +
+    '<p class="today-hint"><b>' + esc(str.cardsDue) + "</b> · " +
+    esc(todayReviews > 0 ? str.todayDone(todayReviews) : str.firstCardHint) + "</p>" +
+    '<div class="stat"><span class="n">' + mastered + "/" + cards.length + '</span><span class="muted small">' + esc(str.cardsMastered) + "</span></div></div>" +
+    '<div class="btn-row today-btns"><button type="button" class="btn btn-primary" data-action="start-revision">' + icon("zap", 18) + esc(str.startRevision) + "</button>" +
+    '<button type="button" class="btn btn-ghost" data-action="mixed-quiz">' + icon("target", 18) + esc(str.mixedQuiz) +
     (lastQuiz ? esc(str.lastScore(lastQuiz.score, lastQuiz.total)) : "") + "</button></div></section>" +
     '<a class="wa-banner" href="' + WHATSAPP_URL + '" target="_blank" rel="noreferrer" aria-label="' + esc(str.whatsappJoin) + '">' +
     '<span class="ic">' + icon("chat", 18) + "</span><span><b>" + esc(str.whatsappJoin) + "</b><span>" + esc(str.whatsappSub) + "</span></span>" +
