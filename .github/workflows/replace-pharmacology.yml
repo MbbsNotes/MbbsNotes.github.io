@@ -1,0 +1,18 @@
+name: Replace pharmacology
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace pharmacology.html with uploaded compact page
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git mv -f pharmacology-revision-public.html pharmacology.html
+          git rm .github/workflows/replace-pharmacology.yml
+          git commit -m "Replace pharmacology.html with compact revision page"
+          git push
