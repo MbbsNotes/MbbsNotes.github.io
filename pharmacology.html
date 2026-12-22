@@ -38,11 +38,13 @@ h1.display{font-family:"Bricolage Grotesque","Public Sans",sans-serif;font-size:
 .btn:disabled{opacity:.45;cursor:default}
 .btn-row{display:grid;gap:10px;margin-top:14px}
 @media(min-width:560px){.btn-row.two{grid-template-columns:1fr 1fr}}
-.wa-banner{display:flex;align-items:center;gap:10px;background:#0e7a6d;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none;margin-top:12px}
+.wa-banner{display:flex;align-items:center;gap:10px;background:#0e7a6d;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none;margin-top:12px;animation:wa-blink 1.2s ease-in-out infinite}
 .wa-banner .ic{background:rgba(255,255,255,.2);border-radius:10px;padding:6px;display:flex;flex:none}
 .wa-banner b{font-size:14.5px;letter-spacing:.01em;line-height:1.25}.wa-banner span{display:block;font-size:12.5px;font-weight:600;opacity:.92;margin-top:1px;line-height:1.3}
 .wa-banner .chev{margin-left:auto;flex:none;display:flex}
 .wa-top:focus-visible,.wa-banner:focus-visible{outline:3px solid #25d366;outline-offset:3px}
+@keyframes wa-blink{0%,100%{background-color:#0e7a6d;box-shadow:0 0 0 0 rgba(37,211,102,.55)}50%{background-color:#128c4b;box-shadow:0 0 0 9px rgba(37,211,102,0)}}
+.wa-banner:hover,.wa-banner:focus-visible{animation-play-state:paused}
 h2.sec{font-family:"Bricolage Grotesque",sans-serif;font-size:21px;font-weight:700;margin:30px 0 12px}
 .tools{display:grid;gap:10px}
 @media(min-width:640px){.tools{grid-template-columns:1fr 1fr}}
@@ -193,6 +195,7 @@ a.wa-banner:active{transform:scale(.985)}
 button:disabled:active{transform:none}
 @media (prefers-reduced-motion:reduce){
   button,a.wa-top,a.wa-banner,[role="button"]{transition:none}
+  .wa-banner{animation:none}
   button:not(:disabled):active,a.wa-top:active,a.wa-banner:active,[role="button"]:active{transform:none}
 }
 </style>
