@@ -19,6 +19,13 @@ authDomain:"cqbank-d2412.firebaseapp.com",projectId:"cqbank-d2412",
 storageBucket:"cqbank-d2412.firebasestorage.app",messagingSenderId:"166268058827",
 appId:"1:166268058827:web:b53793be4862b9bca92f4e"};
 const fbConfig=()=>S.settings.firebaseConfig||DEFAULT_FIREBASE_CONFIG;
+const ADMIN_EMAIL_SHA256="92b980bc8a61c364a5928b7d836a9f4bb9d5f22942c61ddb9b3f276b5094a888";
+window.__cbqAdmin=false;
+async function checkAdmin(email){window.__cbqAdmin=false;
+try{if(email&&window.crypto&&crypto.subtle){const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(email.trim().toLowerCase()));
+const hex=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+window.__cbqAdmin=(hex===ADMIN_EMAIL_SHA256)}}catch(e){}
+if(view==="settings"||view==="admin")render()}
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 function hash(str){let h=5381;for(let i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))>>>0;return "q"+h.toString(36)}
@@ -504,8 +511,8 @@ Everything works locally without it; progress stays in this browser.</p>`}
 <button class="btn grey" onclick="download('cqbank-progress-backup.json',JSON.stringify(S,null,1))">Export progress backup</button>
 <label class="btn grey" style="display:inline-block">Import progress backup
 <input type="file" accept=".json" hidden onchange="importProgress(this)"></label>
-</div><p class="mut small">Bank: ${Q.length} questions (${pubQ().length} published). Stored in this browser (IndexedDB).</p></div>
-<p class="mut small" style="text-align:center"><a href="#" onclick="go('admin');return false" style="color:inherit;opacity:.55">Admin</a></p>`}
+</div><p class="mut small">${Q.length} questions available for practice.</p></div>
+${window.__cbqAdmin?`<div class="card"><h2>🛠️ Admin</h2><p class="mut">Import questions, edit bank, review incomplete items.</p><button class="btn" onclick="go('admin')">Open Admin</button></div>`:""}`}
 function importProgress(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);
 if(!d||typeof d!=="object"||!d.progress)throw 0;S=d;save();toast("Progress restored.");render()}
 catch(e){toast("Invalid backup file.")}})}
@@ -538,7 +545,7 @@ await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-app-compat.js
 await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-auth-compat.js`);
 await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore-compat.js`)}
 if(!firebase.apps.length)firebase.initializeApp(c);
-firebase.auth().onAuthStateChanged(async u=>{window.__cbqUser=u?u.email:"";
+firebase.auth().onAuthStateChanged(async u=>{window.__cbqUser=u?u.email:"";checkAdmin(u?u.email:"");if(!u)adminOK=false;
 $("#syncBadge").textContent=u?"☁️ "+u.email:"☁️ Firebase: signed out";
 if(u){try{const doc=await firebase.firestore().collection("cqbankUsers").doc(u.uid).get();
 if(doc.exists){mergeCloud(doc.data());localStorage.setItem(LS,JSON.stringify(S));render();
@@ -561,7 +568,8 @@ catch(e){toast(e.message)}}
 function adminUnlock(){const v=$("#pinIn").value.trim();
 if(!S.settings.adminPin){if(v.length<4){toast("PIN min 4 digits");return}S.settings.adminPin=v;save();adminOK=true;vAdmin();return}
 if(v===S.settings.adminPin){adminOK=true;vAdmin()}else toast("Wrong PIN")}
-function vAdmin(){if(!adminOK){const hasPin=!!S.settings.adminPin;$("#app").innerHTML=`<div class="card empty">
+function vAdmin(){if(!window.__cbqAdmin){$("#app").innerHTML=`<div class="card empty"><div class="big">🔐</div><h2>Admin only</h2><p class="mut">Sign in with the admin account from Settings to access this section.</p><p><button class="btn" onclick="go('settings')">Go to Settings</button></p></div>`;return}
+if(!adminOK){const hasPin=!!S.settings.adminPin;$("#app").innerHTML=`<div class="card empty">
 <div class="big">🔐</div><h2>Admin</h2><p class="mut">${hasPin?"Enter Admin PIN.":"First time: set an Admin PIN (min 4 digits) for this browser."}</p>
 <input id="pinIn" type="password" inputmode="numeric" placeholder="PIN">
 <p><button class="btn" onclick="adminUnlock()">${hasPin?"Unlock":"Set PIN & open"}</button></p></div>`;return}
