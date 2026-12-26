@@ -76,6 +76,13 @@ const DEF_FOLDERS=["Important Questions","High Yield","PYQs","Difficult Question
 const LS="cbqbank_v1";
 const DEFAULT_BANK_URLS=["https://mbbsnotes.github.io/cqbank/data/anatomy-1.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-2.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-3.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-4.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-5.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-6.json", "https://mbbsnotes.github.io/cqbank/data/physiology.json"];
 const BANK_MANIFEST_URL="https://mbbsnotes.github.io/cqbank/data/manifest.json";
+/* Default Firebase project (public web config — safe to embed). Students need not paste anything;
+   Settings can still override it. Project cqbank-d2412, Spark free plan. */
+const DEFAULT_FIREBASE_CONFIG={apiKey:"AIzaSyAldKLXoOdYMBBfyT93Yqn-idpOyRL2LcI",
+authDomain:"cqbank-d2412.firebaseapp.com",projectId:"cqbank-d2412",
+storageBucket:"cqbank-d2412.firebasestorage.app",messagingSenderId:"166268058827",
+appId:"1:166268058827:web:b53793be4862b9bca92f4e"};
+const fbConfig=()=>S.settings.firebaseConfig||DEFAULT_FIREBASE_CONFIG;
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 function hash(str){let h=5381;for(let i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))>>>0;return "q"+h.toString(36)}
@@ -534,11 +541,11 @@ ${daily.length?"":'<p class="mut">Nothing due — import questions and start pra
 `<p class="row" style="justify-content:space-between"><span>${ICONS[w.s]} ${esc(w.s)}</span><b>${w.accuracy}%</b>
 <button class="btn grey sm" onclick="practiceSubject('${esc(w.s)}')">Practice</button></p>`).join("")
 :'<p class="mut">No weak subject detected yet (needs 3+ attempts per subject).</p>'}</div>`}
-/* ---------- Settings, backup, Firebase (optional) ---------- */
+/* ---------- Settings, backup, Firebase (default project cqbank-d2412) ---------- */
 function download(name,text){const a=document.createElement("a");
 a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));a.download=name;a.click();
 setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
-function vSettings(){const fb=S.settings.firebaseConfig;
+function vSettings(){const fb=fbConfig(),fbOverride=!!S.settings.firebaseConfig;
 $("#app").innerHTML=`<h1>⚙️ Settings</h1>
 <div class="card"><h2>Study</h2>
 <label class="f">Daily goal (questions)<input type="number" min="1" value="${S.settings.dailyGoal}"
@@ -547,7 +554,8 @@ onchange="S.settings.dailyGoal=parseInt(this.value)||50;save();toast('Saved')"><
 onchange="S.settings.neg=parseFloat(this.value)||0;save();toast('Saved')"></label>
 <p><button class="btn grey" onclick="toggleTheme()">Toggle light / dark mode</button></p></div>
 <div class="card"><h2>☁️ Login &amp; cross-device sync (Firebase)</h2>
-${fb?`<p><span class="pill ok">Firebase config saved</span> <span id="fbUser" class="mut">${esc(window.__cbqUser||"Not signed in")}</span></p>
+${fb?`<p><span class="pill ok">Connected: ${esc(fb.projectId)}</span> <span id="fbUser" class="mut">${esc(window.__cbqUser||"Not signed in")}</span></p>
+<p class="mut small">Login to sync progress, bookmarks, notes, modules and history across devices. Without login everything still works locally in this browser.</p>
 <div class="row"><input id="fbEmail" type="email" placeholder="Email">
 <input id="fbPass" type="password" placeholder="Password">
 <button class="btn sm" onclick="fbAuth('in')">Login</button>
@@ -556,9 +564,10 @@ ${fb?`<p><span class="pill ok">Firebase config saved</span> <span id="fbUser" cl
 <button class="btn grey sm" onclick="fbAuth('out')">Logout</button></div>`
 :`<p><span class="pill warn">Local mode</span> Add a Firebase config for login &amp; cross-device sync.
 Everything works locally without it; progress stays in this browser.</p>`}
-<label class="f">Firebase config JSON<textarea id="fbCfg" rows="5" placeholder='{"apiKey":"…","authDomain":"…","projectId":"…","appId":"…"}'>${fb?esc(JSON.stringify(fb,null,1)):""}</textarea></label>
-<div class="row"><button class="btn teal sm" onclick="saveFirebase()">Save config &amp; connect</button>
-${fb?'<button class="btn red sm" onclick="S.settings.firebaseConfig=null;save();location.reload()">Remove config</button>':""}</div>
+<details><summary class="mut small">Advanced: use a different Firebase project</summary>
+<label class="f">Firebase config JSON (override)<textarea id="fbCfg" rows="5" placeholder='{"apiKey":"…","authDomain":"…","projectId":"…","appId":"…"}'>${fbOverride?esc(JSON.stringify(fb,null,1)):""}</textarea></label>
+<div class="row"><button class="btn teal sm" onclick="saveFirebase()">Save override &amp; connect</button>
+${fbOverride?'<button class="btn red sm" onclick="S.settings.firebaseConfig=null;save();location.reload()">Back to default project</button>':""}</div></details>
 <p class="mut small">Free Spark plan is enough to start. Sync covers progress, bookmarks, notes, modules and history — not the question bank or images.</p></div>
 <div class="card"><h2>💾 Backup</h2><div class="row">
 <button class="btn grey" onclick="download('cqbank-progress-backup.json',JSON.stringify(S,null,1))">Export progress backup</button>
@@ -576,7 +585,25 @@ if(!c.apiKey||!c.projectId)throw 0;S.settings.firebaseConfig=c;save();initFireba
 catch(e){toast("Paste a valid Firebase config JSON.")}}
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");
 s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
-async function initFirebase(){const c=S.settings.firebaseConfig;if(!c)return;
+/* Merge cloud data into local without wiping anything: union + newer-wins. */
+function mergeCloud(d){if(!d)return;
+const newer=(a,b)=>((b&&b.lastAt)||0)>((a&&a.lastAt)||0)?b:a;
+Object.entries(d.progress||{}).forEach(([id,v])=>{S.progress[id]=newer(S.progress[id],v)});
+Object.entries(d.bookmarks||{}).forEach(([id,v])=>{const l=S.bookmarks[id];
+if(!l)S.bookmarks[id]=v;else S.bookmarks[id]={...newer(l,v),
+folders:[...new Set([...(l.folders||[]),...(v.folders||[])])],
+note:(v.note&&v.note.length>(l.note||"").length)?v.note:(l.note||"")}});
+S.folders=[...new Set([...(S.folders||[]),...(d.folders||[])])];
+const modIds=new Set(S.modules.map(m=>m.id));
+(d.modules||[]).forEach(m=>{if(!modIds.has(m.id))S.modules.push(m)});
+const histIds=new Set(S.history.map(h=>h.id));
+(d.history||[]).forEach(h=>{if(!histIds.has(h.id))S.history.push(h)});
+S.history.sort((a,b)=>(a.at||0)-(b.at||0));
+Object.entries(d.daily||{}).forEach(([k,v])=>{S.daily[k]=Math.max(S.daily[k]||0,v||0)});
+Object.entries(d.incorrectMeta||{}).forEach(([id,v])=>{const l=S.incorrectMeta[id];
+S.incorrectMeta[id]=l?{...newer(l,v),count:Math.max(l.count||0,v.count||0),
+revised:!!(l.revised||v.revised),mastered:!!(l.mastered||v.mastered)}:v})}
+async function initFirebase(){const c=fbConfig();if(!c)return;
 try{if(!window.firebase){const v="10.12.2";
 await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-app-compat.js`);
 await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-auth-compat.js`);
@@ -585,16 +612,15 @@ if(!firebase.apps.length)firebase.initializeApp(c);
 firebase.auth().onAuthStateChanged(async u=>{window.__cbqUser=u?u.email:"";
 $("#syncBadge").textContent=u?"☁️ "+u.email:"☁️ Firebase: signed out";
 if(u){try{const doc=await firebase.firestore().collection("cqbankUsers").doc(u.uid).get();
-if(doc.exists){const d=doc.data();["progress","bookmarks","folders","modules","history","daily","incorrectMeta"]
-.forEach(k=>{if(d[k])S[k]=d[k]});localStorage.setItem(LS,JSON.stringify(S));render();
-toast("Synced from cloud ☁️")}}catch(e){console.warn(e)}}
+if(doc.exists){mergeCloud(doc.data());localStorage.setItem(LS,JSON.stringify(S));render();
+toast("Synced from cloud ☁️");if(window.__cbqSync)window.__cbqSync()}}catch(e){console.warn(e)}}
 if(view==="settings")vSettings()});
 let syncT=null;window.__cbqSync=()=>{const u=firebase.auth().currentUser;if(!u)return;
 clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta}=S;
 firebase.firestore().collection("cqbankUsers").doc(u.uid)
 .set({progress,bookmarks,folders,modules,history,daily,incorrectMeta,updatedAt:Date.now()},{merge:true})
-.catch(e=>console.warn(e))},1500)}}
-catch(e){$("#syncBadge").textContent="☁️ Firebase failed to load (offline?)";console.warn(e)}}
+.catch(e=>console.warn(e))},3000)}}
+catch(e){$("#syncBadge").textContent="Local mode (sync unavailable)";console.warn(e)}}
 async function fbAuth(kind){if(!window.firebase)return toast("Firebase still loading…");
 const email=($("#fbEmail")||{}).value,pass=($("#fbPass")||{}).value;
 try{if(kind==="in")await firebase.auth().signInWithEmailAndPassword(email,pass);
@@ -826,6 +852,6 @@ $("#themeBtn").textContent=document.body.classList.contains("dark")?"☀️":"�
 $("#themeBtn").addEventListener("click",toggleTheme);
 (async function init(){if(S.settings.theme==="dark"){document.body.classList.add("dark");$("#themeBtn").textContent="☀️"}
 await loadQuestions();render();initFirebase();loadHostedBank(false);
-$("#syncBadge").textContent=S.settings.firebaseConfig?"☁️ Firebase":"Local mode"})();
+$("#syncBadge").textContent="☁️ Login to sync"})();
 </script>
 </body></html>
