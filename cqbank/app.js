@@ -10,7 +10,7 @@ const ICONS={"Anatomy":"🦴","Physiology":"🫀","Biochemistry":"🧪","Patholo
 const EXAMS=["NEET PG","INI-CET","FMGE","UPSC CMS","MBBS","Other"];
 const DEF_FOLDERS=["Important Questions","High Yield","PYQs","Difficult Questions","Last Minute Revision","Frequently Asked","My Mistakes"];
 const LS="cbqbank_v1";
-const DEFAULT_BANK_URLS=["https://mbbsnotes.github.io/cqbank/data/anatomy.json","https://mbbsnotes.github.io/cqbank/data/physiology.json"];
+const DEFAULT_BANK_URLS=["https://mbbsnotes.github.io/cqbank/data/anatomy-1.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-2.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-3.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-4.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-5.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-6.json", "https://mbbsnotes.github.io/cqbank/data/physiology.json"];
 const BANK_MANIFEST_URL="https://mbbsnotes.github.io/cqbank/data/manifest.json";
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
