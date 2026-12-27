@@ -1,7 +1,7 @@
 /* CqBANK Blogger embed bootstrap: inject app shell into #cqbank-app if standalone shell absent. */
 (function(){if(document.querySelector('#cbq'))return;
 var host=document.querySelector('#cqbank-app')||document.body;
-var wrap=document.createElement('div');wrap.innerHTML='<div id="cbq">\n<header class="top"><div><div class="logo">Cq<span>BANK</span></div><div class="tag">NEET PG · INI-CET · FMGE · UPSC CMS · MBBS</div></div>\n<div class="sp"></div><span id="syncBadge" class="tag"></span>\n<button class="iconbtn" id="themeBtn" aria-label="Toggle dark mode">🌙</button></header>\n<nav class="side" id="sideNav"></nav>\n<main id="app" aria-live="polite"></main>\n<footer class="mut small" style="text-align:center;padding:18px 0">CqBANK — original branding. Questions belong to their respective sources; import only material you have rights to use.</footer>\n</div>\n<nav class="bottom" id="botNav"></nav>\n<dialog id="zoomDlg"><img id="zoomImg" alt="Question image enlarged"></dialog>';
+var wrap=document.createElement('div');wrap.innerHTML='<div id="cbq">\n<header class="top"><div><div class="logo">Cq<span>BANK</span></div><div class="tag">NEET PG · INI-CET · FMGE · UPSC CMS · MBBS</div></div>\n<div class="sp"></div><span id="syncBadge" class="tag"></span><span id="authNav"></span>\n<button class="iconbtn" id="themeBtn" aria-label="Toggle dark mode">🌙</button></header>\n<nav class="side" id="sideNav"></nav>\n<main id="app" aria-live="polite"></main>\n<footer class="mut small" style="text-align:center;padding:18px 0">CqBANK — original branding. Questions belong to their respective sources; import only material you have rights to use.<br><a href="#" onclick="go(\'terms\');return false">Terms</a> · <a href="#" onclick="go(\'privacy\');return false">Privacy</a></footer>\n</div>\n<nav class="bottom" id="botNav"></nav>\n<dialog id="zoomDlg"><img id="zoomImg" alt="Question image enlarged"></dialog>';
 while(wrap.firstChild)host.appendChild(wrap.firstChild);})();
 "use strict";
 /* CqBANK single-file app. No fake questions: bank starts empty, Admin imports real files. */
@@ -175,8 +175,9 @@ const NAV=[["home","🏠","Home"],["live","🏆","Live Quiz"],["qbank","📚","Q
 function renderNav(){$("#sideNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')">${n[1]} ${n[2]}</button>`).join("");
 $("#botNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')"><span class="ic">${n[1]}</span>${n[2].split(" ")[0]}</button>`).join("")}
 function go(v){if(lbUnsub){lbUnsub();lbUnsub=null}view=v;att=null;render()}
-function render(){renderNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bookmarks:vBookmarks,incorrect:vIncorrect,
-revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults,live:vLive,lobby:vLobby,quizAttempt:vQuizAttempt,quizResult:vQuizResult};
+function render(){renderNav();renderAuthNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bookmarks:vBookmarks,incorrect:vIncorrect,
+revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults,live:vLive,lobby:vLobby,quizAttempt:vQuizAttempt,quizResult:vQuizResult,
+login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy};
 (m[view]||vHome)();window.scrollTo(0,0)}
 let bankLoading=false,bankLoadError="";
 function emptyBank(){if(manifestLoading&&!MANIFEST)return `<div class="card empty"><div class="big">⏳</div><h2>Loading subject list…</h2><p class="mut">Only a tiny list downloads first — subjects download when you open them.</p></div>`;
@@ -646,14 +647,14 @@ onchange="S.settings.neg=parseFloat(this.value)||0;save();toast('Saved')"></labe
 <div class="card"><h2>☁️ Login &amp; cross-device sync (Firebase)</h2>
 ${fb?`<p><span class="pill ok">Connected ✓</span> <span id="fbUser" class="mut">${esc(window.__cbqUser||"Not signed in")}</span></p>
 <p class="mut small">Login to sync progress, bookmarks, notes, modules and history across devices. Without login everything still works locally in this browser.</p>
-${window.__cbqUser?"":`<p>${googleBtn("Continue with Google")}</p>
-<p class="mut small" style="text-align:center;margin:4px 0 10px">— or with email &amp; password —</p>`}
-<div class="row"><input id="fbEmail" type="email" placeholder="Email">
-<input id="fbPass" type="password" placeholder="Password">
-<button class="btn sm" onclick="fbAuth('in')">Login</button>
-<button class="btn grey sm" onclick="fbAuth('up')">Register</button>
-<button class="btn grey sm" onclick="fbAuth('reset')">Reset password</button>
-<button class="btn grey sm" onclick="fbAuth('out')">Logout</button></div>`
+${window.__cbqUser?`<div class="row">${avatarHtml(40)}
+<span><b>${esc(profileName())}</b><br><span class="mut small">${esc(window.__cbqUser)}</span></span></div>
+<p class="row" style="margin-top:12px"><button class="btn sm" onclick="go('dashboard')">👤 My Dashboard</button>
+<button class="btn grey sm" onclick="go('profile')">⚙️ My Profile</button>
+<button class="btn grey sm" onclick="fbLogout()">Logout</button></p>`
+:`<p>${googleBtn("Continue with Google")}</p>
+<div class="row"><button class="btn sm" onclick="go('login')">Login</button>
+<button class="btn teal sm" onclick="go('signup')">Create Account</button></div>`}`
 :`<p><span class="pill warn">Local mode</span> Add a Firebase config for login &amp; cross-device sync.
 Everything works locally without it; progress stays in this browser.</p>`}
 <p class="mut small">Free Spark plan is enough to start. Sync covers progress, bookmarks, notes, modules and history — not the question bank or images.</p></div>
@@ -713,13 +714,17 @@ if(!firebase.apps.length)firebase.initializeApp(c);
 try{const rr=await firebase.auth().getRedirectResult();
 if(rr&&rr.user)toast("Welcome ✓")}catch(e){handleAuthErr(e)}
 firebase.auth().onAuthStateChanged(async u=>{window.__cbqUser=u?u.email:"";
-window.__cbqName=u?(u.displayName||""):"";checkAdmin(u?u.email:"");if(!u)adminOK=false;
+window.__cbqName=u?(u.displayName||""):"";await checkAdmin(u?u.email:"");if(!u)adminOK=false;
 if(u&&u.displayName){S.quiz=S.quiz||{};if(!S.quiz.displayName){S.quiz.displayName=u.displayName;save()}}
-$("#syncBadge").textContent=u?"☁️ "+u.email:"☁️ Firebase: signed out";
+$("#syncBadge").textContent=u?"☁️ Synced":"☁️ Signed out";
 if(u){try{const doc=await firebase.firestore().collection("cqbankUsers").doc(u.uid).get();
 if(doc.exists){mergeCloud(doc.data());localStorage.setItem(LS,JSON.stringify(S));render();
 toast("Synced from cloud ☁️");if(window.__cbqSync)window.__cbqSync()}}catch(e){console.warn(e)}}
-loadQuizConfig();if(view==="settings")vSettings();if(view==="live"||view==="lobby")render()});
+if(u)await ensureProfile(u);
+else{S.profile=null;window.__cbqProfile=null}
+renderAuthNav();
+loadQuizConfig();if(["settings","dashboard","profile","login","signup"].includes(view))render();
+if(view==="live"||view==="lobby")render()});
 let syncT=null;window.__cbqSync=()=>{const u=firebase.auth().currentUser;if(!u)return;
 clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta}=S;
 firebase.firestore().collection("cqbankUsers").doc(u.uid)
@@ -739,23 +744,415 @@ catch(e){handleAuthErr(e)}}
 function googleBtn(label){return `<button class="btn google" onclick="fbGoogle()">
 <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
 ${esc(label||"Continue with Google")}</button>`}
-function handleAuthErr(e){const code=(e&&e.code)||"";
-if(code==="auth/account-exists-with-different-credential"){
-toast("This email already has a password account. Login with email + password first.");
-if(view!=="settings")go("settings");return}
-if(code==="auth/operation-not-allowed")return toast("Google sign-in is being enabled — use email login for now.");
-if(code==="auth/unauthorized-domain")return toast("This domain is not authorised for Google sign-in yet.");
-toast((e&&e.message)||"Login failed. Try again.")}
+function handleAuthErr(e){const c=(e&&e.code)||"";
+if(c==="auth/account-exists-with-different-credential"&&view!=="settings"&&view!=="login")go("login");
+toast(authErrText(e))}
 async function fbGoogle(){if(!window.firebase||!firebase.apps.length)return toast("Firebase still loading…");
 const provider=new firebase.auth.GoogleAuthProvider();
 provider.setCustomParameters({prompt:"select_account"});
-try{await firebase.auth().signInWithPopup(provider);toast("Welcome ✓")}
+try{await firebase.auth().signInWithPopup(provider);toast("Welcome ✓");
+if(view==="login"||view==="signup")go("dashboard")}
 catch(e){const code=(e&&e.code)||"";
 if(["auth/popup-blocked","auth/popup-closed-by-user","auth/cancelled-popup-request",
 "auth/operation-not-supported-in-this-environment","auth/web-storage-unsupported"].includes(code)){
 try{toast("Opening Google sign-in…");await firebase.auth().signInWithRedirect(provider)}
 catch(e2){handleAuthErr(e2)}return}
 handleAuthErr(e)}}
+/* ---------- Accounts: signup / login / profile (Firebase Auth + userProfiles) ----------
+   Free Spark plan: Firebase handles password hashing, sessions, reset-link expiry
+   and login rate limiting. Profile docs live in Firestore userProfiles/{uid};
+   data isolation is enforced by security rules (own doc only, admin read-all).
+   Deactivation is an app-level disabled flag checked on login — a hard
+   server-side block would need the paid Admin SDK / Cloud Functions. */
+const TARGET_EXAMS=["NEET PG","INI-CET","FMGE","UPSC CMS","USMLE","MBBS University Exams"];
+S.profile=S.profile||null;
+function validEmail(e){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||"").trim())}
+function validMobile(m){m=String(m||"").trim();if(!m)return true;
+const d=m.replace(/[\s()-]/g,"");return /^\+?\d{10,15}$/.test(d)}
+function pwStrength(pw){pw=String(pw||"");let s=0;
+if(pw.length>=8)s++;if(pw.length>=12)s++;
+if(/[a-z]/.test(pw)&&/[A-Z]/.test(pw))s++;
+if(/\d/.test(pw))s++;if(/[^A-Za-z0-9]/.test(pw))s++;
+const labels=["Too weak","Weak","Okay","Good","Strong","Excellent"];
+return{score:s,label:labels[s],pct:s*20}}
+function validateSignup(d){const errs=[];
+if(!String(d.name||"").trim())errs.push("Full name is required.");
+if(!validEmail(d.email))errs.push("Enter a valid email address.");
+if(!validMobile(d.mobile))errs.push("Mobile number looks invalid (or leave it blank — it is optional).");
+if(String(d.password||"").length<8)errs.push("Password must be at least 8 characters.");
+if(d.password!==d.confirm)errs.push("Passwords do not match.");
+if(!d.terms)errs.push("Please accept the Terms & Privacy Policy.");
+return errs}
+function mergeProfile(existing,authInfo,extra){const now=Date.now();
+const base=existing||{name:"",email:"",mobile:"",targetExam:"",prepYear:"",
+photoURL:"",createdAt:authInfo.createdAt||now,disabled:false};
+const out={...base};
+out.email=authInfo.email||out.email||"";
+out.emailVerified=!!authInfo.emailVerified;
+out.provider=authInfo.provider||out.provider||"password";
+if(authInfo.photoURL)out.photoURL=authInfo.photoURL;
+if(!out.name&&authInfo.name)out.name=authInfo.name;
+if(extra){["name","mobile","targetExam","prepYear"].forEach(k=>{
+if(extra[k]!==undefined&&extra[k]!=="")out[k]=extra[k]})}
+out.lastActiveAt=now;return out}
+const isDisabledProfile=p=>!!(p&&p.disabled===true);
+function profileName(){const p=S.profile||{};
+return p.name||window.__cbqName||(window.__cbqUser?window.__cbqUser.split("@")[0]:"Student")}
+function avatarHtml(size){const p=S.profile||{};const u=fbUser();
+const photo=p.photoURL||(u&&u.photoURL)||"";const name=profileName();
+const initials=name.trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase()||"S";
+if(photo)return `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer"
+style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;vertical-align:middle">`;
+return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size*0.42)}px">${esc(initials)}</span>`}
+function renderAuthNav(){const el=document.getElementById("authNav");if(!el)return;
+if(window.__cbqUser){el.innerHTML=`<span class="ddwrap">
+<button class="iconbtn" onclick="toggleUserMenu(event)" aria-label="Account menu">${avatarHtml(26)} <span class="ddname">${esc(profileName())}</span> ▾</button>
+<span id="userMenu" class="dropdown" style="display:none">
+<button onclick="go('dashboard')">👤 My Dashboard</button>
+<button onclick="go('bookmarks')">🔖 My Bookmarks</button>
+<button onclick="go('history')">🕘 My Tests</button>
+<button onclick="go('performance')">📊 My Analytics</button>
+<button onclick="go('profile')">⚙️ My Profile</button>
+<button onclick="fbLogout()">🚪 Logout</button></span></span>`}
+else el.innerHTML=`<button class="iconbtn" onclick="go('login')">Login</button>
+<button class="iconbtn" onclick="go('signup')" style="background:var(--teal);border-color:var(--teal);font-weight:700">Create Account</button>`}
+function toggleUserMenu(e){e.stopPropagation();const m=document.getElementById("userMenu");
+if(m)m.style.display=m.style.display==="none"?"block":"none"}
+document.addEventListener("click",()=>{const m=document.getElementById("userMenu");
+if(m)m.style.display="none"});
+async function fbLogout(){try{if(window.firebase)await firebase.auth().signOut()}catch(e){}
+S.profile=null;save();toast("Logged out. See you soon 👋");go("home")}
+function pwField(id,label,ph,oninput){return `<label class="f">${label}
+<span class="pwrow"><input id="${id}" type="password" placeholder="${ph||""}" autocomplete="${id==="liPass"?"current-password":"new-password"}"
+${oninput?`oninput="${oninput}"`:""} style="flex:1">
+<button type="button" class="btn grey sm" onclick="togglePw('${id}',this)">Show</button></span></label>`}
+function togglePw(id,btn){const i=document.getElementById(id);if(!i)return;
+i.type=i.type==="password"?"text":"password";btn.textContent=i.type==="password"?"Show":"Hide"}
+function authErrBox(id){return `<p id="${id}" class="errtext" style="display:none"></p>`}
+function showAuthErr(id,msg){const el=document.getElementById(id);
+if(el){el.textContent=msg;el.style.display="block"}toast(msg)}
+function vSignup(){if(window.__cbqUser)return go("dashboard");
+$("#app").innerHTML=`<div class="authwrap"><div class="card">
+<h1>🎓 Create your CqBank account</h1>
+<p class="mut">Free forever. Sync progress, bookmarks and live-quiz ranking across devices.</p>
+${authErrBox("suErr")}
+<label class="f">Full Name *<input id="suName" placeholder="Your full name" autocomplete="name"></label>
+<label class="f">Email Address *<input id="suEmail" type="email" placeholder="you@example.com" autocomplete="email"></label>
+<label class="f">Mobile Number <span class="mut small">(optional)</span><input id="suMobile" type="tel" placeholder="+91 …" autocomplete="tel"></label>
+${pwField("suPass","Password * (min 8 characters)","","pwMeter()")}
+<div class="bar" style="margin:2px 0 4px"><i id="pwBar" style="width:0%"></i></div>
+<p class="mut small" id="pwLabel" style="margin:0 0 6px">Password strength</p>
+${pwField("suPass2","Confirm Password *")}
+<p><label><input type="checkbox" id="suTerms"> I accept the
+<a href="#" onclick="go('terms');return false">Terms of Use</a> and
+<a href="#" onclick="go('privacy');return false">Privacy Policy</a> *</label></p>
+<p><button class="btn" style="width:100%" onclick="doSignup()">Create Account</button></p>
+<p style="text-align:center">${googleBtn("Continue with Google")}</p>
+<p class="mut" style="text-align:center">Already have an account?
+<a href="#" onclick="go('login');return false">Login</a></p>
+</div></div>`}
+function pwMeter(){const s=pwStrength(($("#suPass")||{}).value||"");
+const b=$("#pwBar"),l=$("#pwLabel");if(b)b.style.width=s.pct+"%";
+if(l)l.textContent="Password strength: "+s.label}
+async function doSignup(){if(!window.firebase||!firebase.apps.length)return toast("Firebase still loading…");
+const d={name:$("#suName").value.trim(),email:$("#suEmail").value.trim(),
+mobile:$("#suMobile").value.trim(),password:$("#suPass").value,
+confirm:$("#suPass2").value,terms:$("#suTerms").checked};
+const errs=validateSignup(d);if(errs.length)return showAuthErr("suErr",errs[0]);
+try{await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+const cred=await firebase.auth().createUserWithEmailAndPassword(d.email,d.password);
+try{await cred.user.updateProfile({displayName:d.name})}catch(e){}
+try{await cred.user.sendEmailVerification()}catch(e){}
+await ensureProfile(cred.user,{name:d.name,mobile:d.mobile});
+toast("Account created ✓ Verification email sent — please check your inbox.");
+go("dashboard")}
+catch(e){showAuthErr("suErr",authErrText(e))}}
+function vLogin(){if(window.__cbqUser)return go("dashboard");
+$("#app").innerHTML=`<div class="authwrap"><div class="card">
+<h1>👋 Welcome back</h1><p class="mut">Login to continue your preparation.</p>
+${authErrBox("liErr")}
+<label class="f">Email Address<input id="liEmail" type="email" placeholder="you@example.com" autocomplete="email"></label>
+${pwField("liPass","Password")}
+<p class="row" style="justify-content:space-between">
+<label><input type="checkbox" id="liRemember" checked> Remember me</label>
+<a href="#" onclick="doForgot();return false">Forgot password?</a></p>
+<p><button class="btn" style="width:100%" onclick="doLogin()">Login</button></p>
+<p style="text-align:center">${googleBtn("Continue with Google")}</p>
+<p class="mut" style="text-align:center">New to CqBank?
+<a href="#" onclick="go('signup');return false">Create new account</a></p>
+</div></div>`}
+async function doLogin(){if(!window.firebase||!firebase.apps.length)return toast("Firebase still loading…");
+const email=$("#liEmail").value.trim(),pass=$("#liPass").value;
+if(!validEmail(email))return showAuthErr("liErr","Enter a valid email address.");
+if(!pass)return showAuthErr("liErr","Enter your password.");
+try{const P=firebase.auth.Auth.Persistence;
+await firebase.auth().setPersistence($("#liRemember").checked?P.LOCAL:P.SESSION);
+await firebase.auth().signInWithEmailAndPassword(email,pass);
+toast("Welcome back ✓");go("dashboard")}
+catch(e){showAuthErr("liErr",authErrText(e))}}
+async function doForgot(){if(!window.firebase||!firebase.apps.length)return toast("Firebase still loading…");
+let email=(($("#liEmail")||{}).value||"").trim();
+if(!validEmail(email))email=(prompt("Enter your registered email for the reset link:")||"").trim();
+if(!validEmail(email))return toast("Enter a valid email address.");
+try{await firebase.auth().sendPasswordResetEmail(email);
+toast("Password reset link sent to "+email+" (link expires automatically).")}
+catch(e){toast(authErrText(e))}}
+function authErrText(e){const c=(e&&e.code)||"";
+const map={"auth/email-already-in-use":"This email is already registered. Please login instead.",
+"auth/invalid-email":"That email address looks invalid.",
+"auth/weak-password":"Password is too weak — use at least 8 characters.",
+"auth/user-not-found":"No account found with this email. Create an account first.",
+"auth/wrong-password":"Wrong password. Try again or use Forgot password.",
+"auth/invalid-credential":"Wrong email or password. Try again or use Forgot password.",
+"auth/too-many-requests":"Too many attempts. Please wait a few minutes and try again.",
+"auth/network-request-failed":"Network problem — check your connection and retry.",
+"auth/requires-recent-login":"For security, please login again and retry.",
+"auth/account-exists-with-different-credential":"This email already has a password account. Login with email + password first.",
+"auth/operation-not-allowed":"This login method is being enabled — use email login for now.",
+"auth/unauthorized-domain":"This domain is not authorised for sign-in yet."};
+return map[c]||(e&&e.message)||"Something went wrong. Try again."}
+async function ensureProfile(u,extra){if(!u)return null;
+const provider=(u.providerData&&u.providerData[0]&&u.providerData[0].providerId)||"password";
+const authInfo={email:u.email||"",name:u.displayName||"",photoURL:u.photoURL||"",
+emailVerified:!!u.emailVerified,provider,
+createdAt:u.metadata&&u.metadata.creationTime?Date.parse(u.metadata.creationTime):Date.now()};
+let existing=null;const db=fsDb();
+if(db){try{const doc=await db.collection("userProfiles").doc(u.uid).get();
+if(doc.exists)existing=doc.data()}catch(e){console.warn("profile read",e)}}
+if(!existing&&S.profile&&S.profile.uid===u.uid)existing=S.profile;
+const prof=mergeProfile(existing,authInfo,extra);prof.uid=u.uid;
+S.profile=prof;window.__cbqProfile=prof;
+if(prof.name){S.quiz=S.quiz||{};if(!S.quiz.displayName)S.quiz.displayName=prof.name}
+save();
+if(db){try{await db.collection("userProfiles").doc(u.uid).set(prof,{merge:true})}
+catch(e){console.warn("profile write (rules may be pending)",e)}}
+if(isDisabledProfile(prof)&&!window.__cbqAdmin){
+toast("⛔ This account has been deactivated by the admin. Contact support if this is a mistake.");
+try{await firebase.auth().signOut()}catch(e){}
+S.profile=null;save();go("login");return null}
+renderAuthNav();return prof}
+function vTerms(){$("#app").innerHTML=`<div class="card"><h1>Terms of Use — CqBank</h1>
+<p class="mut small">Simple, honest terms for students using CqBank.</p>
+<p>1. CqBank is a practice QBank for medical entrance preparation (NEET PG, INI-CET, FMGE, UPSC CMS, MBBS). It is a study aid, not a substitute for standard textbooks or clinical judgement.</p>
+<p>2. Your account is for your personal use. One scored attempt per student per live quiz; do not share accounts to gain unfair ranking advantage.</p>
+<p>3. Questions belong to their respective sources. Do not copy, resell or redistribute the question bank.</p>
+<p>4. The admin may deactivate accounts that abuse the platform (fake attempts, scraping, harassment).</p>
+<p>5. The service is provided free and "as is"; features and schedules may change. We try to keep quizzes and sync running, but cannot guarantee uninterrupted service.</p>
+<p><button class="btn grey" onclick="go('signup')">← Back to signup</button></p></div>`}
+function vPrivacy(){$("#app").innerHTML=`<div class="card"><h1>Privacy Policy — CqBank</h1>
+<p class="mut small">What we store, and what we never do.</p>
+<p><b>Stored:</b> your name, email, optional mobile number, target exam and preparation year (profile), plus your study progress, bookmarks, modules, test and live-quiz results — so they sync across your devices.</p>
+<p><b>Passwords</b> are handled by Firebase Authentication with secure hashing. We never see or store your password, and admins can never view it.</p>
+<p><b>Leaderboards</b> show your display name, score and accuracy to other students. Nothing else from your profile is public.</p>
+<p><b>Never:</b> we do not sell your data, show third-party trackers, or share your email/mobile with anyone.</p>
+<p><b>Delete:</b> you can delete your account any time from My Profile — your profile and cloud progress are removed.</p>
+<p><button class="btn grey" onclick="go('signup')">← Back to signup</button></p></div>`}
+function weakTopics(limit){const m={};
+pubQ().forEach(q=>{const p=prog(q.id);if(!p||!p.attempts)return;
+const k=q.topic||"General";m[k]=m[k]||{t:0,c:0,subject:q.subject};m[k].t++;
+if(p.lastResult==="correct")m[k].c++});
+return Object.entries(m).filter(([,v])=>v.t>=3)
+.map(([k,v])=>({k,...v,acc:Math.round(v.c/v.t*100)}))
+.sort((a,b)=>a.acc-b.acc).slice(0,limit||6)}
+function vDashboard(){const u=fbUser();const st=totalStats();
+const recent=Object.entries(S.progress).filter(([,p])=>p&&p.attempts)
+.sort((a,b)=>((b[1].lastAt)||0)-((a[1].lastAt)||0)).slice(0,8);
+const quizHist=Object.values(S.quiz.results||{})
+.sort((a,b)=>(b.submittedAt||0)-(a.submittedAt||0)).slice(0,6);
+const weak=weakTopics(6);
+const subj=SUBJECTS.map(s=>({k:s,...subjectStats(s)})).filter(x=>x.attempted>0)
+.sort((a,b)=>a.accuracy-b.accuracy);
+$("#app").innerHTML=`<div class="card"><div class="row" style="gap:16px">
+${avatarHtml(64)}<div><h1 style="margin:0">${esc(profileName())}</h1>
+<p class="mut" style="margin:4px 0">${esc(window.__cbqUser||"Not signed in — progress is saved only in this browser")}
+${S.profile&&S.profile.targetExam?` · 🎯 ${esc(S.profile.targetExam)}${S.profile.prepYear?" "+esc(S.profile.prepYear):""}`:""}
+<br>🔥 ${streak()} day streak · 🔖 ${Object.keys(S.bookmarks).length} bookmarks</p></div>
+<div class="sp"></div>
+${u?`<div class="row"><button class="btn grey sm" onclick="go('profile')">⚙️ My Profile</button>
+<button class="btn grey sm" onclick="fbLogout()">Logout</button></div>`
+:`<div class="row"><button class="btn sm" onclick="go('login')">Login</button>
+<button class="btn teal sm" onclick="go('signup')">Create Account</button></div>`}
+</div><p style="margin-top:14px">
+${S.activeSession?`<button class="btn" onclick="resumeSession()">▶ Continue Practice: ${esc(S.activeSession.name)}</button>`
+:`<button class="btn" onclick="go('qbank')">▶ Continue Practice</button>`}
+<button class="btn teal" onclick="go('live')">🏆 Live Quiz</button>
+<button class="btn ghost" onclick="go('custom')">🧩 Custom Module</button></p></div>
+${st.total?statCards(st):emptyBank()}
+<div class="grid g2" style="margin-top:16px">
+<div class="card"><h2>🕘 Recently attempted</h2>
+${recent.length?recent.map(([id,p])=>{const q=qById(id);
+return `<p>${p.lastResult==="correct"?"✅":"❌"} <b>${esc(p.subject||(q&&q.subject)||"")}</b>
+<span class="mut small">${q?esc(q.text.slice(0,90))+"…":"(subject not downloaded)"}
+· ${p.lastAt?new Date(p.lastAt).toLocaleDateString():""}</span></p>`}).join("")
+:'<p class="mut">No questions attempted yet.</p>'}</div>
+<div class="card"><h2>🏆 Live quiz history</h2>
+${quizHist.length?quizHist.map(r=>`<p><b>${esc(r.title)}</b><br>
+<span class="mut small">${r.score}/${r.maxScore} marks · ${r.accuracy}% accuracy ·
+${new Date(r.submittedAt).toLocaleString()}</span>
+<button class="btn grey sm" onclick="viewQuizResult('${r.quizId}')">Result</button></p>`).join("")
+:'<p class="mut">No live quizzes attempted yet. Daily quiz at 8 PM IST!</p>'}
+<button class="btn grey sm" onclick="go('live')">Open Live Quiz</button></div></div>
+<div class="grid g2">
+<div class="card"><h2>📚 My custom modules (${S.modules.length})</h2>
+${S.modules.length?S.modules.slice(-6).reverse().map(m=>`<p><b>${esc(m.name)}</b>
+<span class="mut small">${(m.ids||[]).length} questions</span>
+<button class="btn grey sm" onclick="startSaved('${m.id}')">Start</button></p>`).join("")
+:'<p class="mut">No saved modules yet.</p>'}
+<button class="btn grey sm" onclick="go('custom')">Create module</button></div>
+<div class="card"><h2>⚠️ Weak topics</h2>
+${weak.length?weak.map(w=>`<p class="row" style="justify-content:space-between">
+<span>${esc(w.k)} <span class="mut small">(${esc(w.subject)})</span></span><b>${w.acc}%</b></p>
+<div class="bar"><i style="width:${w.acc}%"></i></div>`).join("")
+:'<p class="mut">Attempt more questions (downloaded subjects) to detect weak topics.</p>'}</div></div>
+<div class="card"><h2>📊 Subject-wise performance</h2>
+${subj.length?subj.map(s=>`<p class="row" style="justify-content:space-between">
+<span>${ICONS[s.k]} ${esc(s.k)}</span><b>${s.accuracy}%</b>
+<span class="mut small">${s.attempted}/${s.total} attempted</span></p>
+<div class="bar" style="margin:5px 0 12px"><i style="width:${s.accuracy}%"></i></div>`).join("")
+:'<p class="mut">No subject attempted yet.</p>'}
+<button class="btn grey sm" onclick="go('performance')">Full analytics</button></div>`}
+function vProfile(){const u=fbUser();
+if(!u){$("#app").innerHTML=`<div class="card empty"><div class="big">👤</div>
+<h2>Login to view your profile</h2>
+<p><button class="btn" onclick="go('login')">Login</button>
+<button class="btn teal" onclick="go('signup')">Create Account</button></p></div>`;return}
+const p=S.profile||{name:u.displayName||"",email:u.email||"",mobile:"",
+targetExam:"",prepYear:"",photoURL:u.photoURL||"",emailVerified:u.emailVerified};
+const years=[];const cy=new Date().getFullYear();
+for(let y=cy;y<=cy+5;y++)years.push(y);
+$("#app").innerHTML=`<div class="authwrap" style="max-width:640px"><div class="card">
+<div class="row" style="gap:16px">${avatarHtml(72)}
+<div><h1 style="margin:0">${esc(p.name||profileName())}</h1>
+<p class="mut" style="margin:4px 0">${esc(u.email||"")}
+${u.emailVerified?'<span class="pill ok">Email verified ✓</span>'
+:'<span class="pill warn">Email not verified</span>'}</p>
+<p class="mut small" style="margin:0">Profile photo comes from your Google account
+(photo upload needs paid storage, so it is not offered). Without Google, your initials are shown.</p></div></div>
+${authErrBox("pfErr")}
+<label class="f">Full Name<input id="pfName" value="${esc(p.name||"")}"></label>
+<label class="f">Email Address<input value="${esc(u.email||"")}" disabled>
+<span class="mut small">Email is your login ID and cannot be changed here.</span></label>
+<label class="f">Mobile Number <span class="mut small">(optional)</span>
+<input id="pfMobile" type="tel" value="${esc(p.mobile||"")}" placeholder="+91 …"></label>
+<div class="grid g2">
+<label class="f">Target Examination<select id="pfExam">
+<option value="">Select…</option>
+${TARGET_EXAMS.map(x=>`<option ${p.targetExam===x?"selected":""}>${esc(x)}</option>`).join("")}
+</select></label>
+<label class="f">Preparation Year<select id="pfYear">
+<option value="">Select…</option>
+${years.map(y=>`<option ${String(p.prepYear)===String(y)?"selected":""}>${y}</option>`).join("")}
+</select></label></div>
+<p><button class="btn" onclick="saveProfile()">Save Profile</button></p>
+<hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+<h2>Account</h2>
+${u.emailVerified?"":`<p><button class="btn grey sm" onclick="resendVerify()">Resend verification email</button></p>`}
+<p><button class="btn grey sm" onclick="changePassword()">Change password</button>
+<button class="btn grey sm" onclick="fbLogout()">Logout</button></p>
+<p><button class="btn red sm" onclick="deleteAccount()">Delete my account</button></p>
+<p class="mut small">Deleting removes your profile and cloud progress permanently.
+Data saved only in this browser stays until you clear it.</p>
+</div></div>`}
+async function saveProfile(){const u=fbUser();if(!u)return toast("Login first.");
+const name=$("#pfName").value.trim(),mobile=$("#pfMobile").value.trim();
+if(!name)return showAuthErr("pfErr","Full name is required.");
+if(!validMobile(mobile))return showAuthErr("pfErr","Mobile number looks invalid (or leave it blank).");
+const extra={name,mobile,targetExam:$("#pfExam").value,prepYear:$("#pfYear").value};
+try{await u.updateProfile({displayName:name})}catch(e){}
+S.profile={...(S.profile||{}),...extra,uid:u.uid,email:u.email};
+window.__cbqName=name;S.quiz.displayName=name;save();renderAuthNav();
+const db=fsDb();let synced=false;
+if(db){try{await db.collection("userProfiles").doc(u.uid)
+.set({...S.profile,lastActiveAt:Date.now()},{merge:true});synced=true}
+catch(e){console.warn(e)}}
+toast(synced?"Profile saved ✓":"Profile saved on this device (cloud sync pending).");
+vProfile()}
+async function resendVerify(){const u=fbUser();if(!u)return;
+try{await u.sendEmailVerification();toast("Verification email sent ✓ Check your inbox.")}
+catch(e){toast(authErrText(e))}}
+async function reauth(u){const providers=(u.providerData||[]).map(p=>p.providerId);
+if(providers.includes("password")){
+const pw=prompt("Enter your current password to confirm:");
+if(!pw)throw{ code:"auth/cancelled"};
+const cred=firebase.auth.EmailAuthProvider.credential(u.email,pw);
+await u.reauthenticateWithCredential(cred)}
+else{const provider=new firebase.auth.GoogleAuthProvider();
+await u.reauthenticateWithPopup(provider)}}
+async function changePassword(){const u=fbUser();if(!u)return;
+const providers=(u.providerData||[]).map(p=>p.providerId);
+if(!providers.includes("password")){
+if(confirm("You login with Google, so there is no CqBank password. Send a password-set email to "+u.email+" instead?"))
+doForgotEmail(u.email);return}
+const np=prompt("New password (min 8 characters):");
+if(np===null)return;
+if(np.length<8)return toast("Password must be at least 8 characters.");
+try{await reauth(u);await u.updatePassword(np);toast("Password changed ✓")}
+catch(e){if(e.code!=="auth/cancelled")toast(authErrText(e))}}
+async function doForgotEmail(email){try{
+await firebase.auth().sendPasswordResetEmail(email);
+toast("Password reset link sent to "+email)}catch(e){toast(authErrText(e))}}
+async function deleteAccount(){const u=fbUser();if(!u)return;
+if(!confirm("Delete your CqBank account permanently? Profile and cloud progress will be removed. This cannot be undone."))return;
+if(!confirm("Are you completely sure? Your leaderboard identity and synced progress will be deleted."))return;
+try{await reauth(u);const db=fsDb();
+if(db){try{await db.collection("userProfiles").doc(u.uid).delete()}catch(e){}
+try{await db.collection("cqbankUsers").doc(u.uid).delete()}catch(e){}}
+await u.delete();S.profile=null;save();
+toast("Account deleted. Take care, doctor 👋");go("home")}
+catch(e){if(e.code!=="auth/cancelled")toast(authErrText(e))}}
+/* ---------- Admin: registered users ---------- */
+let adminUsers=null,adminUserQ="";
+async function loadAdminUsers(){const db=fsDb();if(!db)return toast("Firebase not connected.");
+try{const snap=await db.collection("userProfiles").get();
+adminUsers=snap.docs.map(d=>({uid:d.id,...d.data()}))
+.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));vAdmin()}
+catch(e){toast("Could not load users ("+(e.code||e.message)+"). Firestore rules for userProfiles may not be published yet.")}}
+async function toggleUserDisabled(uidVal,disable){
+if(!confirm((disable?"Deactivate":"Activate")+" this account?"))return;
+const db=fsDb();try{await db.collection("userProfiles").doc(uidVal)
+.update({disabled:!!disable});
+const x=(adminUsers||[]).find(u=>u.uid===uidVal);if(x)x.disabled=!!disable;
+toast(disable?"Account deactivated":"Account activated");vAdmin()}
+catch(e){toast("Failed ("+(e.code||e.message)+")")}}
+function usersAdminHtml(){const list=adminUsers;
+let statsHtml="";
+if(list){const now=Date.now();
+const active7=list.filter(u=>(u.lastActiveAt||0)>now-7*864e5).length;
+const active30=list.filter(u=>(u.lastActiveAt||0)>now-30*864e5).length;
+const verified=list.filter(u=>u.emailVerified).length;
+const byDay={};list.forEach(u=>{if(u.createdAt){
+const k=new Date(u.createdAt).toISOString().slice(0,10);byDay[k]=(byDay[k]||0)+1}});
+const days=Object.entries(byDay).sort().slice(-14);
+statsHtml=`<div class="grid g4">
+${[["Total registered",list.length],["Active (7 days)",active7],
+["Active (30 days)",active30],["Email verified",verified]]
+.map(x=>`<div class="card" style="margin:0"><div class="mut small">${x[0]}</div>
+<div class="stat">${x[1]}</div></div>`).join("")}</div>
+<p class="mut small">Registrations by day (last 14 days with signups):
+${days.map(([d,n])=>esc(d)+": "+n).join(" · ")||"—"}</p>`}
+const q=adminUserQ.toLowerCase();
+const rows=list?list.filter(u=>!q||(u.name||"").toLowerCase().includes(q)
+||(u.email||"").toLowerCase().includes(q)).slice(0,100):[];
+return `<div class="card"><h2>👥 Registered Users</h2>
+<p class="mut small">Passwords are never visible — Firebase stores only secure hashes.
+Deactivation blocks the student at next login (app-level check).</p>
+<p><button class="btn teal sm" onclick="loadAdminUsers()">${list?"↻ Refresh users":"Load registered users"}</button></p>
+${statsHtml}
+${list?`<p><input placeholder="Search by name or email…" value="${esc(adminUserQ)}"
+oninput="adminUserQ=this.value;vAdmin()" style="width:100%;max-width:420px"></p>
+${rows.length?`<div style="overflow-x:auto"><table>
+<tr><th>Student</th><th>Registered</th><th>Verified</th><th>Last active</th><th>Target</th><th>Status</th><th></th></tr>
+${rows.map(u=>`<tr><td><b>${esc(u.name||"—")}</b><br><span class="mut small">${esc(u.email||"")}${u.mobile?" · "+esc(u.mobile):""}</span></td>
+<td>${u.createdAt?new Date(u.createdAt).toLocaleDateString():"—"}</td>
+<td>${u.emailVerified?'<span class="pill ok">Yes</span>':'<span class="pill warn">No</span>'}</td>
+<td>${u.lastActiveAt?new Date(u.lastActiveAt).toLocaleDateString():"—"}</td>
+<td>${esc(u.targetExam||"—")}${u.prepYear?" "+esc(u.prepYear):""}</td>
+<td>${u.disabled?'<span class="pill err">Deactivated</span>':'<span class="pill ok">Active</span>'}</td>
+<td><button class="btn ${u.disabled?"teal":"red"} sm"
+onclick="toggleUserDisabled('${u.uid}',${!u.disabled})">${u.disabled?"Activate":"Deactivate"}</button></td></tr>`).join("")}
+</table></div>${list.length>100?'<p class="mut small">Showing first 100 — search to narrow.</p>':""}`
+:'<p class="mut">No users match.</p>'}`:""}</div>`}
+
 /* ---------- Live Quiz (CqBANK) ----------
    Pre-generated packs hosted as JSON (data/quizzes/, see tools/generate_quizzes.py).
    Daily 20Q 20:00 IST · Subject 20Q 18:00 IST rotating · Weekly 100Q Sun 20:00 IST.
@@ -770,7 +1167,7 @@ if(S.quiz.notify===undefined)S.quiz.notify=true;
 S.quiz.displayName=S.quiz.displayName||"";
 const fsDb=()=>{try{return window.firebase&&firebase.apps&&firebase.apps.length?firebase.firestore():null}catch(e){return null}};
 const fbUser=()=>{try{return window.firebase&&firebase.apps&&firebase.apps.length?firebase.auth().currentUser:null}catch(e){return null}};
-const myName=()=>S.quiz.displayName||window.__cbqName||(window.__cbqUser?window.__cbqUser.split("@")[0]:"Student");
+const myName=()=>S.quiz.displayName||(S.profile&&S.profile.name)||window.__cbqName||(window.__cbqUser?window.__cbqUser.split("@")[0]:"Student");
 function fmtIST(iso){try{return new Date(iso).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",
 weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true})+" IST"}catch(e){return iso}}
 function cdText(ms){if(ms<=0)return"now";const s=Math.floor(ms/1000),d=Math.floor(s/86400),
@@ -1288,6 +1685,7 @@ ${esc(q.text.slice(0,120))}… <button class="btn grey sm" onclick="editQ('${q.i
 <div class="card"><h2>Questions</h2><div class="row">
 <input id="adminSearch" placeholder="Search bank…" style="flex:1;min-width:180px" oninput="adminList()">
 <button class="btn" onclick="editQ('')">+ Add question manually</button></div><div id="adminList"></div></div>
+${usersAdminHtml()}
 ${liveAdminHtml()}
 <div class="card"><h2>☁️ Firebase project (admin only)</h2>
 <p class="mut small">Default project is built in. Override only if migrating projects.</p>
