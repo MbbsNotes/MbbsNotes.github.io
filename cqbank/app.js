@@ -114,7 +114,7 @@ const m=subjectMeta(s),local=Q.filter(q=>q.subject===s).length;
 if(m&&local>=(m.inApp||m.unique)){S.settings.downloadedSubjects[s]=
 {version:MANIFEST.version,bytes:m.bytes||0,at:Date.now(),inferred:true};changed=true}});
 if(changed)save();backfillRefSubjects()}
-async function loadManifest(force){if(!isAuthed())return MANIFEST;if(manifestLoading)return MANIFEST;
+async function loadManifest(force){if(!canAccessQbank())return MANIFEST;if(manifestLoading)return MANIFEST;
 manifestLoading=true;manifestError="";
 try{const r=await fetch(BANK_MANIFEST_URL,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);
 const man=await r.json();if(!man||!Array.isArray(man.subjects)||man.bankGen!==BANK_GEN)throw new Error("Bad manifest");
@@ -132,7 +132,7 @@ el.innerHTML=`<div class="box"><h2>⬇️ ${esc(title)}</h2><p class="mut">${esc
 <p class="mut small">${Math.round(pct||0)}% — downloaded subjects stay saved on this device for offline practice.</p></div>`}
 function hideLoadOverlay(){const el=document.getElementById("loadOv");if(el)el.remove()}
 let ensureBusy=false;
-async function ensureSubjects(subjects,label){if(!isAuthed()){toast("Please login to open the QBank 🔐");return false}subjects=[...new Set(subjects)].filter(s=>SUBJECTS.includes(s));
+async function ensureSubjects(subjects,label){if(!canAccessQbank()){toast(needsPhone()?"Add your mobile number to open the QBank 📱":"Please login to open the QBank 🔐");if(needsPhone())go("qbank");return false}subjects=[...new Set(subjects)].filter(s=>SUBJECTS.includes(s));
 if(!MANIFEST)await loadManifest();
 if(!MANIFEST){toast(manifestError||"Subject list unavailable.");return false}
 const need=subjects.filter(s=>{const rec=S.settings.downloadedSubjects[s];
@@ -160,7 +160,7 @@ hideLoadOverlay();ensureBusy=false;
 if(ok)toast("Ready: "+need.join(", ")+" ✓");
 return ok}
 const ensureSubject=s=>ensureSubjects([s],"Downloading "+s);
-async function downloadAllSubjects(){if(!isAuthed())return go("qbank");if(await ensureSubjects(SUBJECTS,"Downloading all subjects"))render()}
+async function downloadAllSubjects(){if(!canAccessQbank())return go("qbank");if(await ensureSubjects(SUBJECTS,"Downloading all subjects"))render()}
 async function ensureForIds(ids){let missing=ids.filter(id=>!qById(id));
 if(!missing.length)return ids;
 const subs=[...new Set(missing.map(refSubject).filter(Boolean))];
@@ -179,9 +179,29 @@ function renderNav(){$("#sideNav").innerHTML=NAV.map(n=>`<button class="${view==
 $("#botNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')"><span class="ic">${n[1]}</span>${n[2].split(" ")[0]}</button>`).join("")}
 /* Login gate (28 Dec 2026): QBank sections open only after registration/login.
    Homepage/cards stay visible; question data is not fetched before auth. */
-let authReady=false,pendingView=null;
+let authReady=false,pendingView=null,profileReady=false;
 const GATED_VIEWS=["qbank","msqbank","qbsection","custom","bookmarks","incorrect","revision","performance","history","attempt","results","msAttempt","msResults","admin","dashboard","profile"];
 function isAuthed(){try{return !!(window.firebase&&firebase.apps&&firebase.apps.length&&firebase.auth().currentUser)}catch(e){return false}}
+const QBANK_VIEWS=["qbank","msqbank","qbsection","custom","bookmarks","incorrect","revision","performance","history","attempt","results","msAttempt","msResults"];
+function needsPhone(){return isAuthed()&&profileReady&&!window.__cbqAdmin&&!normalizeMobile(S.profile&&S.profile.mobile)}
+function canAccessQbank(){return isAuthed()&&!needsPhone()}
+function vPhoneGate(){$("#app").innerHTML=`<div class="authwrap"><div class="card">
+<div class="big" style="text-align:center">📱</div><h1>Add your mobile number</h1>
+<p class="mut">Email + mobile number are compulsory for Tonystark Qbank registration — for account authenticity and future exam-update notifications. Add your 10-digit Indian mobile number to open the QBank.</p>
+<p class="mut small">Signed in as <b>${esc(window.__cbqUser||"")}</b></p>
+${authErrBox("phErr")}
+<label class="f">Mobile Number *<input id="phMobile" type="tel" inputmode="numeric" maxlength="13" placeholder="10-digit mobile number" autocomplete="tel"></label>
+<p><button class="btn" style="width:100%" onclick="savePhoneGate()">Save & Open QBank</button></p>
+<p class="mut" style="text-align:center"><a href="#" onclick="fbLogout();return false">Logout</a></p>
+</div></div>`}
+async function savePhoneGate(){const mobile=normalizeMobile(($("#phMobile")||{}).value);
+if(!mobile)return showAuthErr("phErr","Enter a valid 10-digit Indian mobile number.");
+const u=fbUser();if(!u)return go("login");
+S.profile={...(S.profile||{}),mobile,uid:u.uid,email:u.email||""};window.__cbqProfile=S.profile;save();
+const db=fsDb();if(db){try{await db.collection("userProfiles").doc(u.uid).set({mobile,lastActiveAt:Date.now()},{merge:true})}catch(e){console.warn(e)}}
+toast("Mobile number saved ✓");
+if(!Q.length){await loadQuestions();inferDownloaded()}loadManifest(false);
+const pv=pendingView;pendingView=null;go(pv&&QBANK_VIEWS.includes(pv)?pv:"dashboard")}
 function vGate(){$("#app").innerHTML=`<div class="card empty"><div class="big">🔐</div><h1>Login to open QBank</h1>
 <p class="mut">Please login or create a free account to access CQBank, MSqbank and all QBank sections.</p>
 <div class="row" style="justify-content:center;margin-top:14px"><button class="btn" onclick="go('login')">Login</button>
@@ -190,12 +210,13 @@ function vGate(){$("#app").innerHTML=`<div class="card empty"><div class="big">�
 <p class="mut small">Free registration · Your progress syncs across devices</p></div>`}
 function go(v){if(typeof msTimer!=="undefined"&&msTimer)clearInterval(msTimer);if(lbUnsub){lbUnsub();lbUnsub=null}
 if(GATED_VIEWS.includes(v)&&!isAuthed()){pendingView=v;view="gate";att=null;render();return}
+if(QBANK_VIEWS.includes(v)&&needsPhone()){pendingView=v;view="phonegate";att=null;render();return}
 if(GATED_VIEWS.includes(v))pendingView=null;
 view=v;att=null;render()}
 function render(){document.title="Tonystark Qbank — Medical QBank for NEET PG, INI-CET, FMGE, UPSC CMS";renderNav();renderAuthNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bookmarks:vBookmarks,incorrect:vIncorrect,
 revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults,live:vLive,lobby:vLobby,quizAttempt:vQuizAttempt,quizResult:vQuizResult,
-qbsection:vQbSection,msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy,gate:vGate};
-if(GATED_VIEWS.includes(view)&&!isAuthed()){pendingView=view;vGate()}else (m[view]||vHome)();window.scrollTo(0,0)}
+qbsection:vQbSection,msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy,gate:vGate,phonegate:vPhoneGate};
+if(GATED_VIEWS.includes(view)&&!isAuthed()){pendingView=view;vGate()}else if(QBANK_VIEWS.includes(view)&&needsPhone()){pendingView=view;vPhoneGate()}else (m[view]||vHome)();window.scrollTo(0,0)}
 let bankLoading=false,bankLoadError="";
 function emptyBank(){if(manifestLoading&&!MANIFEST)return `<div class="card empty"><div class="big">⏳</div><h2>Loading subject list…</h2><p class="mut">Only a tiny list downloads first — subjects download when you open them.</p></div>`;
 if(!MANIFEST)return `<div class="card empty"><div class="big">📥</div><h2>Subject list unavailable</h2>
@@ -262,13 +283,13 @@ return `<div class="row" style="justify-content:space-between"><span>${ICONS[s]}
 <div class="card"><h2>🔎 Search QBank</h2><p class="mut small">Search covers downloaded subjects (${downloadedList().length}/${SUBJECTS.length}). ${downloadedList().length<SUBJECTS.length?`<button class="btn grey sm" onclick="downloadAllSubjects()">⬇️ Download all subjects (${fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)}) for full search</button>`:""}</p><div class="row"><input id="gq" placeholder="Keyword, disease, subject, topic, exam, question ID…" style="flex:1;min-width:200px" value="${esc(searchQ)}">
 <button class="btn" onclick="doSearch()">Search</button></div><div id="gres"></div></div>`;
 if(searchQ)doSearch(true);loadQuizIndex().then(()=>{const b=$("#liveBanner");if(b&&view==="home"){b.innerHTML=quizBannerHtml();startCountdowns()}})}
-function doSearch(keep){if(!isAuthed()){const e0=$("#gres");if(e0)e0.innerHTML='<p class="mut">🔐 <a href="#" onclick="go(\'login\');return false">Login</a> to search the QBank.</p>';return}searchQ=($("#gq")||{}).value||searchQ;const t=searchQ.trim().toLowerCase();const el=$("#gres");if(!el)return;
+function doSearch(keep){if(!canAccessQbank()){const e0=$("#gres");if(e0)e0.innerHTML='<p class="mut">🔐 <a href="#" onclick="go(\'login\');return false">Login</a> to search the QBank.</p>';return}searchQ=($("#gq")||{}).value||searchQ;const t=searchQ.trim().toLowerCase();const el=$("#gres");if(!el)return;
 if(!t){el.innerHTML="";return}
 const hits=pubQ().filter(q=>[q.text,q.subject,q.topic,q.subtopic,q.exam,q.id].join(" ").toLowerCase().includes(t)).slice(0,30);
 el.innerHTML=hits.length?hits.map(q=>`<p><span class="pill">${esc(q.subject)}</span> ${q.topic?`<span class="pill">${esc(q.topic)}</span>`:""}
  ${esc(q.text.slice(0,160))}… <button class="btn grey sm" onclick="practiceIds(['${q.id}'],'Search practice')">Practice</button></p>`).join("")
 :`<p class="mut">No matching questions in downloaded subjects.${downloadedList().length<SUBJECTS.length?" Download all subjects from Settings for full-bank search.":""}</p>`}
-function quickRevision(){if(!isAuthed())return go("revision");const ids=[...new Set([...Object.keys(S.bookmarks),
+function quickRevision(){if(!canAccessQbank())return go("revision");const ids=[...new Set([...Object.keys(S.bookmarks),
 ...Object.entries(S.progress).filter(([,p])=>p&&p.lastResult==="incorrect").map(([id])=>id)])];
 if(!ids.length)return toast("Nothing to revise yet — bookmark or attempt questions first.");
 practiceIds(shuffle(ids).slice(0,25),"Quick Revision")}
@@ -306,7 +327,7 @@ async function examTopic(s,t){if(!await ensureSubject(s))return;
 const ids=pubQ().filter(q=>q.subject===s&&(q.topic||"General")===t).map(q=>q.id);
 if(!ids.length)return toast("No questions in this test.");
 startSession({name:s+" — "+t+" (Exam)",ids,mode:"test",timer:true,duration:Math.max(5,Math.round(ids.length*1.2)),immediate:false,neg:S.settings.neg,shuffleOpts:false})}
-async function practiceIds(ids,name){if(!isAuthed())return go("qbank");if(!ids.length)return toast("No questions available.");
+async function practiceIds(ids,name){if(!canAccessQbank())return go("qbank");if(!ids.length)return toast("No questions available.");
 ids=await ensureForIds(ids);
 if(!ids.length)return toast("Questions could not be downloaded — check connection and retry.");
 startSession({name:name||"Practice",ids:ids,mode:"practice",timer:false,duration:0,immediate:true,neg:S.settings.neg,shuffleOpts:false})}
@@ -431,7 +452,7 @@ idx:0,answers:{},visited:{},marked:{},submitted:{},optOrder:{}};
 if(mod.shuffleOpts)ids.forEach(id=>{const q=qById(id);att.optOrder[id]=shuffle(q.options.map((_,i)=>i))});
 att.visited[ids[0]]=true;persistSession();view="attempt";render();startTimer()}
 function persistSession(){S.activeSession=att?{...att}:null;save()}
-async function resumeSession(){if(!isAuthed())return go("qbank");if(!S.activeSession)return;
+async function resumeSession(){if(!canAccessQbank())return go("qbank");if(!S.activeSession)return;
 const ids=await ensureForIds(S.activeSession.ids);
 if(!ids.length)return toast("Session questions could not be downloaded.");
 att=S.activeSession;att.ids=ids;att.idx=Math.min(att.idx||0,ids.length-1);
@@ -761,15 +782,21 @@ await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore-com
 if(!firebase.apps.length)firebase.initializeApp(c);
 try{const rr=await firebase.auth().getRedirectResult();
 if(rr&&rr.user)toast("Welcome ✓")}catch(e){handleAuthErr(e)}
-firebase.auth().onAuthStateChanged(async u=>{authReady=true;window.__cbqUser=u?u.email:"";if(u){if(!Q.length){await loadQuestions();inferDownloaded()}loadManifest(false);if(pendingView){const pv=pendingView;pendingView=null;setTimeout(()=>go(pv),0)}else if(view==="home")render()}else{Q=[];MS_Q={};MS_LOADED={};att=null;msAtt=null;if(GATED_VIEWS.includes(view)||view==="home")render()}
+firebase.auth().onAuthStateChanged(async u=>{authReady=true;window.__cbqUser=u?u.email:"";profileReady=false;
 window.__cbqName=u?(u.displayName||""):"";await checkAdmin(u?u.email:"");if(!u)adminOK=false;
+if(u){await ensureProfile(u);profileReady=true;
+if(needsPhone()){Q=[];MS_Q={};MS_LOADED={};att=null;msAtt=null;
+if(QBANK_VIEWS.includes(pendingView||view)||["login","signup","gate"].includes(view)){if(QBANK_VIEWS.includes(view))pendingView=view;view="phonegate";render()}else if(view==="home")render()}
+else{if(!Q.length){await loadQuestions();inferDownloaded()}loadManifest(false);
+if(pendingView){const pv=pendingView;pendingView=null;setTimeout(()=>go(pv),0)}
+else if(view==="home"||view==="phonegate"||view==="gate")render()}}
+else{Q=[];MS_Q={};MS_LOADED={};att=null;msAtt=null;if(GATED_VIEWS.includes(view)||view==="home")render()}
 if(u&&u.displayName){S.quiz=S.quiz||{};if(!S.quiz.displayName){S.quiz.displayName=u.displayName;save()}}
 $("#syncBadge").textContent=u?"☁️ Synced":"☁️ Signed out";
 if(u){try{const doc=await firebase.firestore().collection("cqbankUsers").doc(u.uid).get();
 if(doc.exists){mergeCloud(doc.data());localStorage.setItem(LS,JSON.stringify(S));render();
 toast("Synced from cloud ☁️");if(window.__cbqSync)window.__cbqSync()}}catch(e){console.warn(e)}}
-if(u)await ensureProfile(u);
-else{S.profile=null;window.__cbqProfile=null}
+if(!u){S.profile=null;window.__cbqProfile=null}
 renderAuthNav();
 loadQuizConfig();if(["settings","dashboard","profile","login","signup"].includes(view))render();
 if(view==="live"||view==="lobby")render()});
@@ -815,8 +842,11 @@ handleAuthErr(e)}}
 const TARGET_EXAMS=["NEET PG","INI-CET","FMGE","UPSC CMS","USMLE","MBBS University Exams"];
 S.profile=S.profile||null;
 function validEmail(e){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||"").trim())}
-function validMobile(m){m=String(m||"").trim();if(!m)return true;
-const d=m.replace(/[\s()-]/g,"");return /^\+?\d{10,15}$/.test(d)}
+function normalizeMobile(m){let d=String(m||"").replace(/[\s()-]/g,"");
+if(d.startsWith("+91"))d=d.slice(3);else if(/^91\d{10}$/.test(d))d=d.slice(2);
+else if(/^0\d{10}$/.test(d))d=d.slice(1);
+return /^[6-9]\d{9}$/.test(d)?"+91"+d:""}
+function validMobile(m){return !!normalizeMobile(m)}
 function pwStrength(pw){pw=String(pw||"");let s=0;
 if(pw.length>=8)s++;if(pw.length>=12)s++;
 if(/[a-z]/.test(pw)&&/[A-Z]/.test(pw))s++;
@@ -826,7 +856,7 @@ return{score:s,label:labels[s],pct:s*20}}
 function validateSignup(d){const errs=[];
 if(!String(d.name||"").trim())errs.push("Full name is required.");
 if(!validEmail(d.email))errs.push("Enter a valid email address.");
-if(!validMobile(d.mobile))errs.push("Mobile number looks invalid (or leave it blank — it is optional).");
+if(!validMobile(d.mobile))errs.push("Mobile number is compulsory — enter a valid 10-digit Indian mobile number.");
 if(String(d.password||"").length<8)errs.push("Password must be at least 8 characters.");
 if(d.password!==d.confirm)errs.push("Passwords do not match.");
 if(!d.terms)errs.push("Please accept the Terms & Privacy Policy.");
@@ -842,6 +872,7 @@ if(authInfo.photoURL)out.photoURL=authInfo.photoURL;
 if(!out.name&&authInfo.name)out.name=authInfo.name;
 if(extra){["name","mobile","targetExam","prepYear"].forEach(k=>{
 if(extra[k]!==undefined&&extra[k]!=="")out[k]=extra[k]})}
+if(out.mobile)out.mobile=normalizeMobile(out.mobile)||out.mobile;
 out.lastActiveAt=now;return out}
 const isDisabledProfile=p=>!!(p&&p.disabled===true);
 function profileName(){const p=S.profile||{};
@@ -886,7 +917,7 @@ $("#app").innerHTML=`<div class="authwrap"><div class="card">
 ${authErrBox("suErr")}
 <label class="f">Full Name *<input id="suName" placeholder="Your full name" autocomplete="name"></label>
 <label class="f">Email Address *<input id="suEmail" type="email" placeholder="you@example.com" autocomplete="email"></label>
-<label class="f">Mobile Number <span class="mut small">(optional)</span><input id="suMobile" type="tel" placeholder="+91 …" autocomplete="tel"></label>
+<label class="f">Mobile Number *<input id="suMobile" type="tel" inputmode="numeric" maxlength="13" placeholder="10-digit mobile number" autocomplete="tel"><span class="mut small">Compulsory — for account authenticity & future exam-update notifications.</span></label>
 ${pwField("suPass","Password * (min 8 characters)","","pwMeter()")}
 <div class="bar" style="margin:2px 0 4px"><i id="pwBar" style="width:0%"></i></div>
 <p class="mut small" id="pwLabel" style="margin:0 0 6px">Password strength</p>
@@ -904,14 +935,15 @@ const b=$("#pwBar"),l=$("#pwLabel");if(b)b.style.width=s.pct+"%";
 if(l)l.textContent="Password strength: "+s.label}
 async function doSignup(){if(!window.firebase||!firebase.apps.length)return toast("Firebase still loading…");
 const d={name:$("#suName").value.trim(),email:$("#suEmail").value.trim(),
-mobile:$("#suMobile").value.trim(),password:$("#suPass").value,
+mobile:normalizeMobile($("#suMobile").value),password:$("#suPass").value,
 confirm:$("#suPass2").value,terms:$("#suTerms").checked};
 const errs=validateSignup(d);if(errs.length)return showAuthErr("suErr",errs[0]);
 try{await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+window.__pendingSignupMobile=d.mobile;
 const cred=await firebase.auth().createUserWithEmailAndPassword(d.email,d.password);
 try{await cred.user.updateProfile({displayName:d.name})}catch(e){}
 try{await cred.user.sendEmailVerification()}catch(e){}
-await ensureProfile(cred.user,{name:d.name,mobile:d.mobile});
+await ensureProfile(cred.user,{name:d.name,mobile:d.mobile});window.__pendingSignupMobile="";profileReady=true;
 toast("Account created ✓ Verification email sent — please check your inbox.");
 go(pendingView||"dashboard")}
 catch(e){showAuthErr("suErr",authErrText(e))}}
@@ -960,6 +992,7 @@ const map={"auth/email-already-in-use":"This email is already registered. Please
 "auth/unauthorized-domain":"This domain is not authorised for sign-in yet."};
 return map[c]||(e&&e.message)||"Something went wrong. Try again."}
 async function ensureProfile(u,extra){if(!u)return null;
+if(!extra&&window.__pendingSignupMobile)extra={mobile:window.__pendingSignupMobile};
 const provider=(u.providerData&&u.providerData[0]&&u.providerData[0].providerId)||"password";
 const authInfo={email:u.email||"",name:u.displayName||"",photoURL:u.photoURL||"",
 emailVerified:!!u.emailVerified,provider,
@@ -989,7 +1022,7 @@ function vTerms(){$("#app").innerHTML=`<div class="card"><h1>Terms of Use — To
 <p><button class="btn grey" onclick="go('signup')">← Back to signup</button></p></div>`}
 function vPrivacy(){$("#app").innerHTML=`<div class="card"><h1>Privacy Policy — Tonystark Qbank</h1>
 <p class="mut small">What we store, and what we never do.</p>
-<p><b>Stored:</b> your name, email, optional mobile number, target exam and preparation year (profile), plus your study progress, bookmarks, modules, test and live-quiz results — so they sync across your devices.</p>
+<p><b>Stored:</b> your name, email, mobile number (compulsory at registration, used for account authenticity and future exam-update notifications), target exam and preparation year (profile), plus your study progress, bookmarks, modules, test and live-quiz results — so they sync across your devices.</p>
 <p><b>Passwords</b> are handled by Firebase Authentication with secure hashing. We never see or store your password, and admins can never view it.</p>
 <p><b>Leaderboards</b> show your display name, score and accuracy to other students. Nothing else from your profile is public.</p>
 <p><b>Never:</b> we do not sell your data, show third-party trackers, or share your email/mobile with anyone.</p>
@@ -1080,8 +1113,9 @@ ${authErrBox("pfErr")}
 <label class="f">Full Name<input id="pfName" value="${esc(p.name||"")}"></label>
 <label class="f">Email Address<input value="${esc(u.email||"")}" disabled>
 <span class="mut small">Email is your login ID and cannot be changed here.</span></label>
-<label class="f">Mobile Number <span class="mut small">(optional)</span>
-<input id="pfMobile" type="tel" value="${esc(p.mobile||"")}" placeholder="+91 …"></label>
+<label class="f">Mobile Number *
+<input id="pfMobile" type="tel" inputmode="numeric" maxlength="13" value="${esc(p.mobile||"")}" placeholder="10-digit mobile number">
+<span class="mut small">Compulsory — for account authenticity & future exam-update notifications.</span></label>
 <div class="grid g2">
 <label class="f">Target Examination<select id="pfExam">
 <option value="">Select…</option>
@@ -1102,9 +1136,9 @@ ${u.emailVerified?"":`<p><button class="btn grey sm" onclick="resendVerify()">Re
 Data saved only in this browser stays until you clear it.</p>
 </div></div>`}
 async function saveProfile(){const u=fbUser();if(!u)return toast("Login first.");
-const name=$("#pfName").value.trim(),mobile=$("#pfMobile").value.trim();
+const name=$("#pfName").value.trim(),mobile=normalizeMobile($("#pfMobile").value);
 if(!name)return showAuthErr("pfErr","Full name is required.");
-if(!validMobile(mobile))return showAuthErr("pfErr","Mobile number looks invalid (or leave it blank).");
+if(!mobile)return showAuthErr("pfErr","Mobile number is compulsory — enter a valid 10-digit Indian mobile number.");
 const extra={name,mobile,targetExam:$("#pfExam").value,prepYear:$("#pfYear").value};
 try{await u.updateProfile({displayName:name})}catch(e){}
 S.profile={...(S.profile||{}),...extra,uid:u.uid,email:u.email};
@@ -1162,43 +1196,68 @@ const db=fsDb();try{await db.collection("userProfiles").doc(uidVal)
 const x=(adminUsers||[]).find(u=>u.uid===uidVal);if(x)x.disabled=!!disable;
 toast(disable?"Account deactivated":"Account activated");vAdmin()}
 catch(e){toast("Failed ("+(e.code||e.message)+")")}}
+function csvCell(v){return '"'+String(v==null?"":v).replace(/"/g,'""')+'"'}
+function adminUsersCsv(list){const head=["Name","Email","Phone","Target Exam","Prep Year","Joined","Last Active","Email Verified","Provider","Status","UID"];
+const lines=[head.join(",")];
+(list||[]).forEach(u=>lines.push([u.name||"",u.email||"",u.mobile||"",u.targetExam||"",u.prepYear||"",
+u.createdAt?new Date(u.createdAt).toISOString():"",u.lastActiveAt?new Date(u.lastActiveAt).toISOString():"",
+u.emailVerified?"Yes":"No",u.provider||"",u.disabled?"Deactivated":"Active",u.uid||""].map(csvCell).join(",")));
+return lines.join("\n")}
+function exportAdminUsersCsv(){if(!adminUsers||!adminUsers.length)return toast("Load registered users first.");
+const blob=new Blob(["\ufeff"+adminUsersCsv(adminUsers)],{type:"text/csv;charset=utf-8"});
+const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+a.download="tonystark-qbank-users-"+new Date().toISOString().slice(0,10)+".csv";
+document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+toast("CSV exported ✓ "+adminUsers.length+" users")}
+async function copyAdminContacts(){if(!adminUsers||!adminUsers.length)return toast("Load registered users first.");
+const text=adminUsers.map(u=>[u.name||"",u.email||"",u.mobile||""].join("\t")).join("\n");
+try{await navigator.clipboard.writeText(text);toast("Copied ✓ name, email & phone of "+adminUsers.length+" users")}
+catch(e){const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);
+t.select();try{document.execCommand("copy");toast("Copied ✓")}catch(e2){toast("Copy failed — use CSV export")}t.remove()}}
 function usersAdminHtml(){const list=adminUsers;
 let statsHtml="";
 if(list){const now=Date.now();
 const active7=list.filter(u=>(u.lastActiveAt||0)>now-7*864e5).length;
 const active30=list.filter(u=>(u.lastActiveAt||0)>now-30*864e5).length;
 const verified=list.filter(u=>u.emailVerified).length;
+const withPhone=list.filter(u=>normalizeMobile(u.mobile)).length;
 const byDay={};list.forEach(u=>{if(u.createdAt){
 const k=new Date(u.createdAt).toISOString().slice(0,10);byDay[k]=(byDay[k]||0)+1}});
 const days=Object.entries(byDay).sort().slice(-14);
 statsHtml=`<div class="grid g4">
-${[["Total registered",list.length],["Active (7 days)",active7],
-["Active (30 days)",active30],["Email verified",verified]]
+${[["Total registered",list.length],["With mobile number",withPhone],
+["Active (7 days)",active7],["Email verified",verified]]
 .map(x=>`<div class="card" style="margin:0"><div class="mut small">${x[0]}</div>
 <div class="stat">${x[1]}</div></div>`).join("")}</div>
 <p class="mut small">Registrations by day (last 14 days with signups):
 ${days.map(([d,n])=>esc(d)+": "+n).join(" · ")||"—"}</p>`}
 const q=adminUserQ.toLowerCase();
 const rows=list?list.filter(u=>!q||(u.name||"").toLowerCase().includes(q)
-||(u.email||"").toLowerCase().includes(q)).slice(0,100):[];
+||(u.email||"").toLowerCase().includes(q)||(u.mobile||"").includes(q)
+||(u.targetExam||"").toLowerCase().includes(q)).slice(0,200):[];
 return `<div class="card"><h2>👥 Registered Users</h2>
-<p class="mut small">Passwords are never visible — Firebase stores only secure hashes.
+<p class="mut small">Full registration details for authenticity & future update notifications.
+Passwords are never visible — Firebase stores only secure hashes.
 Deactivation blocks the student at next login (app-level check).</p>
-<p><button class="btn teal sm" onclick="loadAdminUsers()">${list?"↻ Refresh users":"Load registered users"}</button></p>
+<p><button class="btn teal sm" onclick="loadAdminUsers()">${list?"↻ Refresh users":"Load registered users"}</button>
+${list&&list.length?`<button class="btn sm" onclick="exportAdminUsersCsv()">⬇ Export CSV (all users)</button>
+<button class="btn grey sm" onclick="copyAdminContacts()">📋 Copy name/email/phone</button>`:""}</p>
 ${statsHtml}
-${list?`<p><input placeholder="Search by name or email…" value="${esc(adminUserQ)}"
+${list?`<p><input placeholder="Search by name, email, phone or target exam…" value="${esc(adminUserQ)}"
 oninput="adminUserQ=this.value;vAdmin()" style="width:100%;max-width:420px"></p>
 ${rows.length?`<div style="overflow-x:auto"><table>
-<tr><th>Student</th><th>Registered</th><th>Verified</th><th>Last active</th><th>Target</th><th>Status</th><th></th></tr>
-${rows.map(u=>`<tr><td><b>${esc(u.name||"—")}</b><br><span class="mut small">${esc(u.email||"")}${u.mobile?" · "+esc(u.mobile):""}</span></td>
-<td>${u.createdAt?new Date(u.createdAt).toLocaleDateString():"—"}</td>
-<td>${u.emailVerified?'<span class="pill ok">Yes</span>':'<span class="pill warn">No</span>'}</td>
-<td>${u.lastActiveAt?new Date(u.lastActiveAt).toLocaleDateString():"—"}</td>
+<tr><th>Name</th><th>Email</th><th>Phone</th><th>Target exam</th><th>Joined</th><th>Last active</th><th>Verified</th><th>Status</th><th></th></tr>
+${rows.map(u=>`<tr><td><b>${esc(u.name||"—")}</b></td>
+<td>${esc(u.email||"—")}</td>
+<td>${u.mobile?esc(u.mobile):'<span class="pill warn">Missing</span>'}</td>
 <td>${esc(u.targetExam||"—")}${u.prepYear?" "+esc(u.prepYear):""}</td>
+<td>${u.createdAt?new Date(u.createdAt).toLocaleDateString("en-IN"):"—"}</td>
+<td>${u.lastActiveAt?new Date(u.lastActiveAt).toLocaleDateString("en-IN"):"—"}</td>
+<td>${u.emailVerified?'<span class="pill ok">Yes</span>':'<span class="pill warn">No</span>'}</td>
 <td>${u.disabled?'<span class="pill err">Deactivated</span>':'<span class="pill ok">Active</span>'}</td>
 <td><button class="btn ${u.disabled?"teal":"red"} sm"
 onclick="toggleUserDisabled('${u.uid}',${!u.disabled})">${u.disabled?"Activate":"Deactivate"}</button></td></tr>`).join("")}
-</table></div>${list.length>100?'<p class="mut small">Showing first 100 — search to narrow.</p>':""}`
+</table></div>${list.length>200?'<p class="mut small">Showing first 200 — search to narrow. CSV exports all users.</p>':""}`
 :'<p class="mut">No users match.</p>'}`:""}</div>`}
 
 /* ---------- Live Quiz (CqBANK) ----------
@@ -1929,7 +1988,7 @@ d.querySelectorAll("script,style,iframe,object,embed,link,meta,form").forEach(e=
 d.querySelectorAll("*").forEach(e=>{[...e.attributes].forEach(a=>{const n=a.name.toLowerCase();
 if(n.startsWith("on")||((n==="href"||n==="src")&&/^\s*javascript:/i.test(a.value)))e.removeAttribute(a.name)})});
 return d.innerHTML}
-async function msLoadManifest(){if(!isAuthed())return null;if(MS_MAN&&MS_MAN._fresh)return MS_MAN;
+async function msLoadManifest(){if(!canAccessQbank())return null;if(MS_MAN&&MS_MAN._fresh)return MS_MAN;
 try{const r=await fetch(MS_MANIFEST_URL,{cache:"no-cache"});if(!r.ok)throw 0;MS_MAN=await r.json();MS_MAN._fresh=1;
 try{localStorage.setItem("msqbank_manifest",JSON.stringify(MS_MAN))}catch(e){}}catch(e){}
 return MS_MAN}
@@ -1943,7 +2002,7 @@ all.forEach(q=>{MS_Q[q.id]=q;MS_LOADED[q.category]=1})}catch(e){}}
 async function msCachePut(list){try{const db=await msIdb();await new Promise((res,rej)=>{
 const tx=db.transaction("questions","readwrite"),st=tx.objectStore("questions");
 list.forEach(q=>st.put(q));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}
-async function msEnsureCats(cats,label){if(!isAuthed()){toast("Please login to open the QBank 🔐");return false}await msLoadManifest();if(!MS_MAN){toast("MSqbank list unavailable — check connection.");return false}
+async function msEnsureCats(cats,label){if(!canAccessQbank()){toast(needsPhone()?"Add your mobile number to open the QBank 📱":"Please login to open the QBank 🔐");if(needsPhone())go("msqbank");return false}await msLoadManifest();if(!MS_MAN){toast("MSqbank list unavailable — check connection.");return false}
 const need=cats.filter(c=>!MS_LOADED[c]);if(!need.length)return true;
 const parts=MS_MAN.parts.filter(p=>need.includes(p.category));
 const tot=parts.reduce((a,p)=>a+p.bytes,0)||1;let done=0;
