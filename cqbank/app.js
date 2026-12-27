@@ -5,13 +5,13 @@ var wrap=document.createElement('div');wrap.innerHTML='<div id="cbq">\n<header c
 while(wrap.firstChild)host.appendChild(wrap.firstChild);})();
 "use strict";
 /* CqBANK single-file app. No fake questions: bank starts empty, Admin imports real files. */
-const SUBJECTS=["Anatomy","Physiology","Biochemistry","Pathology","Pharmacology","Microbiology","Forensic Medicine","Community Medicine (PSM)","Medicine","Surgery","Obstetrics and Gynecology","Pediatrics","Orthopedics","Ophthalmology","ENT","Dermatology","Psychiatry","Radiology","Anesthesia"];
-const ICONS={"Anatomy":"🦴","Physiology":"🫀","Biochemistry":"🧪","Pathology":"🔬","Pharmacology":"💊","Microbiology":"🦠","Forensic Medicine":"⚖️","Community Medicine (PSM)":"🌍","Medicine":"🩺","Surgery":"🩹","Obstetrics and Gynecology":"🤰","Pediatrics":"🧒","Orthopedics":"🦿","Ophthalmology":"👁️","ENT":"👂","Dermatology":"🧴","Psychiatry":"🧠","Radiology":"🩻","Anesthesia":"💉"};
+const SUBJECTS=["Anatomy", "Anesthesia", "Biochemistry", "Cardiovascular System", "Community Medicine (PSM)", "Dermatology", "ENT", "Endocrine", "Forensic Medicine", "GI & Hepatobiliary System", "General Pathology", "General Pharmacology", "General Physiology", "Hematology", "Immunology", "Microbiology", "Neurology", "Obstetrics and Gynecology", "Ophthalmology", "Orthopedics", "Pediatrics", "Psychiatry", "Radiology", "Renal & Electrolytes", "Respiratory System", "Rheumatology", "Surgery", "Grand Tests", "Mini Tests"];
+const ICONS={"Anatomy": "🦴", "Anesthesia": "💉", "Biochemistry": "🧪", "Cardiovascular System": "❤️", "Community Medicine (PSM)": "🌍", "Dermatology": "🧴", "ENT": "👂", "Endocrine": "🦋", "Forensic Medicine": "⚖️", "GI & Hepatobiliary System": "🫃", "General Pathology": "🔬", "General Pharmacology": "💊", "General Physiology": "🫀", "Hematology": "🩸", "Immunology": "🛡️", "Microbiology": "🦠", "Neurology": "🧠", "Obstetrics and Gynecology": "🤰", "Ophthalmology": "👁️", "Orthopedics": "🦿", "Pediatrics": "🧒", "Psychiatry": "🧠", "Radiology": "🩻", "Renal & Electrolytes": "🫘", "Respiratory System": "🫁", "Rheumatology": "🦵", "Surgery": "🩹", "Grand Tests": "🏆", "Mini Tests": "⚡"};
 const EXAMS=["NEET PG","INI-CET","FMGE","UPSC CMS","MBBS","Other"];
 const DEF_FOLDERS=["Important Questions","High Yield","PYQs","Difficult Questions","Last Minute Revision","Frequently Asked","My Mistakes"];
 const LS="cbqbank_v1";
-const DEFAULT_BANK_URLS=["https://mbbsnotes.github.io/cqbank/data/anatomy-1.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-2.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-3.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-4.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-5.json", "https://mbbsnotes.github.io/cqbank/data/anatomy-6.json", "https://mbbsnotes.github.io/cqbank/data/physiology.json"];
-const BANK_MANIFEST_URL="https://mbbsnotes.github.io/cqbank/data/manifest.json";
+const DEFAULT_BANK_URLS=[];const BANK_GEN="cqcore2026";
+const BANK_MANIFEST_URL="https://mbbsnotes.github.io/cqbank/data/cqcore/manifest.json";
 /* Default Firebase project (public web config — safe to embed). Students need not paste anything;
    Settings can still override it. Project cqbank-d2412, Spark free plan. */
 const DEFAULT_FIREBASE_CONFIG={apiKey:"AIzaSyAldKLXoOdYMBBfyT93Yqn-idpOyRL2LcI",
@@ -37,16 +37,19 @@ S.modules=S.modules||[];S.history=S.history||[];S.daily=S.daily||{};S.settings=S
 S.settings.dailyGoal=S.settings.dailyGoal||50;S.settings.neg=S.settings.neg??0.25;
 S.incorrectMeta=S.incorrectMeta||{};S.activeSession=S.activeSession||null;
 S.settings.downloadedSubjects=S.settings.downloadedSubjects||{};
+/* Bank replaced 28 Dec 2026: purge old-bank progress/cache once, keep MSqbank/settings/profile. */
+if(S.settings.bankGen!==BANK_GEN){S.progress={};S.bookmarks={};S.modules=[];S.history=[];S.daily={};S.incorrectMeta={};S.activeSession=null;S.settings.downloadedSubjects={};S.settings.bankGen=BANK_GEN;
+try{localStorage.removeItem("cbqbank_manifest");localStorage.removeItem("cbqbank_questions");localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
 function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){toast("Storage full — export a backup from Settings.")} if(window.__cbqSync)window.__cbqSync();}
 let Q=[]; /* questions in memory; persisted in IndexedDB */
 let view="home", att=null, builder=null, adminOK=false, lastImport=null, searchQ="";
 function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3400)}
 /* ---------- IndexedDB for questions ---------- */
-function idb(){return new Promise((res,rej)=>{const r=indexedDB.open("cbqbank_db",1);
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open("cbqbank_db_v4",1);
 r.onupgradeneeded=()=>r.result.createObjectStore("questions",{keyPath:"id"});
 r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function loadQuestions(){try{const db=await idb();Q=await new Promise((res,rej)=>{const rq=db.transaction("questions").objectStore("questions").getAll();rq.onsuccess=()=>res(rq.result||[]);rq.onerror=()=>rej(rq.error)})}
-catch(e){try{Q=JSON.parse(localStorage.getItem("cbqbank_questions")||"[]")}catch(_){Q=[]}}}
+catch(e){Q=[]}}
 async function persistQuestions(list){try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction("questions","readwrite"),st=tx.objectStore("questions");if(!list)st.clear();(list||Q).forEach(q=>st.put(q));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
 catch(e){try{localStorage.setItem("cbqbank_questions",JSON.stringify(Q))}catch(_){toast("Question bank too large for browser storage. Export JSON backup.")}}}
 const pubQ=()=>Q.filter(q=>q.published!==false);
@@ -66,7 +69,7 @@ while(S.daily[d.toISOString().slice(0,10)]){n++;d.setDate(d.getDate()-1)}return 
    Existing users who already have the full bank keep it — nothing is
    re-downloaded or wiped; downloaded subjects are inferred from IndexedDB. */
 let MANIFEST=null,manifestLoading=false,manifestError="";
-try{MANIFEST=JSON.parse(localStorage.getItem("cbqbank_manifest")||"null")}catch(e){MANIFEST=null}
+try{MANIFEST=JSON.parse(localStorage.getItem("cbqbank_manifest_v4")||"null");if(MANIFEST&&MANIFEST.bankGen!==BANK_GEN)MANIFEST=null}catch(e){MANIFEST=null}
 const fmtMB=b=>!b?"0 MB":(b/1048576>=10?(b/1048576).toFixed(0):(b/1048576).toFixed(1))+" MB";
 const subjectMeta=s=>MANIFEST&&Array.isArray(MANIFEST.subjectMeta)?MANIFEST.subjectMeta.find(m=>m.name===s):null;
 const manifestTotal=()=>MANIFEST&&MANIFEST.totalUnique?MANIFEST.totalUnique:Q.length;
@@ -114,8 +117,8 @@ if(changed)save();backfillRefSubjects()}
 async function loadManifest(force){if(manifestLoading)return MANIFEST;
 manifestLoading=true;manifestError="";
 try{const r=await fetch(BANK_MANIFEST_URL,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);
-const man=await r.json();if(!man||!Array.isArray(man.subjects))throw new Error("Bad manifest");
-MANIFEST=man;try{localStorage.setItem("cbqbank_manifest",JSON.stringify(man))}catch(e){}
+const man=await r.json();if(!man||!Array.isArray(man.subjects)||man.bankGen!==BANK_GEN)throw new Error("Bad manifest");
+MANIFEST=man;try{localStorage.setItem("cbqbank_manifest_v4",JSON.stringify(man))}catch(e){}
 inferDownloaded()}
 catch(e){manifestError="Could not load the subject list. Check your connection and retry.";
 if(!MANIFEST&&Q.length)inferDownloaded()}
@@ -199,7 +202,7 @@ const bh=Math.round(d.n/max*(h-14));return `<rect x="${i*bw+4}" y="${h-bh}" widt
 /* Tonystark Qbank sections registry — each section independent, ready for
    future HTML imports (own data/progress namespace per section id). */
 const QBANKS=[
-{id:"cqbank",name:"CQBank",icon:"📚",status:()=>{const t=totalStats().total;return t?t.toLocaleString()+" questions · 19 subjects":"19 subjects"},open:()=>go("qbank")},
+{id:"cqbank",name:"CQBank",icon:"📚",status:()=>{const t=totalStats().total;return t?t.toLocaleString()+" questions · "+SUBJECTS.length+" sections":SUBJECTS.length+" sections"},open:()=>go("qbank")},
 {id:"msqbank",name:"MSqbank",icon:"🩺",status:()=> (typeof MS_MAN!=="undefined"&&MS_MAN)?MS_MAN.total.toLocaleString()+" questions · "+MS_MAN.tests+" tests":"4,068 questions · 203 tests",open:()=>go("msqbank")},
 ...["A","B","C","D","E","F","G","H","I","J"].map(L=>({id:L.toLowerCase()+"qbank",name:L+" Qbank",icon:"🧠",empty:true,status:()=>"Coming Soon"}))];
 let curQbank=null;
@@ -218,7 +221,7 @@ $("#app").innerHTML=`<div class="card empty"><div class="big">${q.icon}</div><h1
 function vHome(){const st=totalStats(),wk=weekly(),goal=S.settings.dailyGoal,doneToday=S.daily[today()]||0;
 const last=S.history[S.history.length-1];
 $("#app").innerHTML=`<div class="card"><h1>Welcome to Tonystark Qbank 👋</h1>
-<p class="mut">Premium QBank for NEET PG · INI-CET · FMGE · UPSC CMS · MBBS — 19 subjects, custom modules, smart revision.</p>
+<p class="mut">Premium QBank for NEET PG · INI-CET · FMGE · UPSC CMS · MBBS — ${SUBJECTS.length} sections, 325 tests, custom modules, smart revision.</p>
 <div class="row"><button class="btn" onclick="go('custom')">🧩 Create Custom Module</button>
 <button class="btn teal" onclick="go('revision')">🔁 Daily Revision</button>
 <button class="btn ghost" onclick="go('qbank')">📚 Browse Subjects</button></div>
@@ -234,7 +237,7 @@ ${st.total?statCards(st):emptyBank()}
 <div class="bar"><i style="width:${Math.min(100,goal?doneToday/goal*100:0)}%"></i></div>
 <p class="mut small">Change goal in Settings.</p></div>
 <div class="card"><h2>📈 Weekly performance</h2>${barChart(wk)}</div></div>
-<div class="card"><h2>Subject-wise progress</h2><p class="mut small">${downloadedList().length} of 19 subjects downloaded on this device — subjects download when you open them.</p>${SUBJECTS.map(s=>{const x=subjectStats(s);
+<div class="card"><h2>Subject-wise progress</h2><p class="mut small">${downloadedList().length} of ${SUBJECTS.length} sections downloaded on this device — subjects download when you open them.</p>${SUBJECTS.map(s=>{const x=subjectStats(s);
 return `<div class="row" style="justify-content:space-between"><span>${ICONS[s]} <b>${esc(s)}</b> <span class="mut small">${x.attempted}/${x.total} · ${x.accuracy}%</span></span></div>
 <div class="bar" style="margin:5px 0 12px"><i style="width:${x.total?x.attempted/x.total*100:0}%"></i></div>`}).join("")}</div>
 <div class="grid g2"><div class="card"><h2>🕘 Recent test history</h2>${S.history.length?S.history.slice(-5).reverse().map(h=>
@@ -242,7 +245,7 @@ return `<div class="row" style="justify-content:space-between"><span>${ICONS[s]}
 <button class="btn grey sm" onclick="go('history')">View all</button></div>
 <div class="card"><h2>⚡ Quick revision</h2><p class="mut">Bookmarked + incorrect + weak-topic questions, ready in one tap.</p>
 <button class="btn teal" onclick="quickRevision()">Start quick revision</button></div></div>
-<div class="card"><h2>🔎 Search QBank</h2><p class="mut small">Search covers downloaded subjects (${downloadedList().length}/19). ${downloadedList().length<19?`<button class="btn grey sm" onclick="downloadAllSubjects()">⬇️ Download all subjects (${fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)}) for full search</button>`:""}</p><div class="row"><input id="gq" placeholder="Keyword, disease, subject, topic, exam, question ID…" style="flex:1;min-width:200px" value="${esc(searchQ)}">
+<div class="card"><h2>🔎 Search QBank</h2><p class="mut small">Search covers downloaded subjects (${downloadedList().length}/${SUBJECTS.length}). ${downloadedList().length<SUBJECTS.length?`<button class="btn grey sm" onclick="downloadAllSubjects()">⬇️ Download all subjects (${fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)}) for full search</button>`:""}</p><div class="row"><input id="gq" placeholder="Keyword, disease, subject, topic, exam, question ID…" style="flex:1;min-width:200px" value="${esc(searchQ)}">
 <button class="btn" onclick="doSearch()">Search</button></div><div id="gres"></div></div>`;
 if(searchQ)doSearch(true);loadQuizIndex().then(()=>{const b=$("#liveBanner");if(b&&view==="home"){b.innerHTML=quizBannerHtml();startCountdowns()}})}
 function doSearch(keep){searchQ=($("#gq")||{}).value||searchQ;const t=searchQ.trim().toLowerCase();const el=$("#gres");if(!el)return;
@@ -250,7 +253,7 @@ if(!t){el.innerHTML="";return}
 const hits=pubQ().filter(q=>[q.text,q.subject,q.topic,q.subtopic,q.exam,q.id].join(" ").toLowerCase().includes(t)).slice(0,30);
 el.innerHTML=hits.length?hits.map(q=>`<p><span class="pill">${esc(q.subject)}</span> ${q.topic?`<span class="pill">${esc(q.topic)}</span>`:""}
  ${esc(q.text.slice(0,160))}… <button class="btn grey sm" onclick="practiceIds(['${q.id}'],'Search practice')">Practice</button></p>`).join("")
-:`<p class="mut">No matching questions in downloaded subjects.${downloadedList().length<19?" Download all subjects from Settings for full-bank search.":""}</p>`}
+:`<p class="mut">No matching questions in downloaded subjects.${downloadedList().length<SUBJECTS.length?" Download all subjects from Settings for full-bank search.":""}</p>`}
 function quickRevision(){const ids=[...new Set([...Object.keys(S.bookmarks),
 ...Object.entries(S.progress).filter(([,p])=>p&&p.lastResult==="incorrect").map(([id])=>id)])];
 if(!ids.length)return toast("Nothing to revise yet — bookmark or attempt questions first.");
@@ -258,7 +261,7 @@ practiceIds(shuffle(ids).slice(0,25),"Quick Revision")}
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 /* ---------- QBank subjects ---------- */
 let subjFilter="";
-function vQBank(){$("#app").innerHTML=`<h1>📚 CQBank — 19 Subjects</h1>
+function vQBank(){$("#app").innerHTML=`<h1>📚 CQBank — ${SUBJECTS.length} Sections · 325 Tests</h1>
 <div class="row" style="margin-bottom:14px"><input placeholder="Search subject or topic…" style="flex:1;min-width:200px"
 value="${esc(subjFilter)}" oninput="subjFilter=this.value;vQBankList()"></div><div id="subjList"></div>`;vQBankList()}
 function vQBankList(){const t=subjFilter.toLowerCase();
@@ -270,7 +273,7 @@ return `<div class="card" style="margin:0"><h2>${ICONS[s]} ${esc(s)} ${dl?'<span
 <p class="mut small">${x.total} questions · ${x.attempted} attempted · ${x.total-x.attempted} remaining · ${x.accuracy}% accuracy</p>
 <div class="bar"><i style="width:${x.total?x.attempted/x.total*100:0}%"></i></div>
 <div class="row" style="margin-top:12px"><button class="btn sm" ${x.total?"":"disabled"} onclick="practiceSubject('${esc(s)}')">${dl?"▶ Start practice":"⬇️ Download & practice"}</button>
-<button class="btn grey sm" onclick="exploreTopics('${esc(s)}')">Explore topics</button></div>
+<button class="btn grey sm" onclick="exploreTopics('${esc(s)}')">Explore tests</button></div>
 <div id="topics-${hash(s)}"></div></div>`}).join("")+"</div>"+emptyBank()}
 async function exploreTopics(s){const el0=document.getElementById("topics-"+hash(s));
 if(el0&&!isDownloaded(s))el0.innerHTML='<p class="mut small">Downloading '+esc(s)+"…</p>";
@@ -279,12 +282,16 @@ const el=document.getElementById("topics-"+hash(s));if(!el)return;const topics={
 pubQ().filter(q=>q.subject===s).forEach(q=>{const t=q.topic||"General";topics[t]=(topics[t]||0)+1});
 el.innerHTML=Object.keys(topics).length?Object.entries(topics).map(([t,n])=>
 `<p class="row" style="justify-content:space-between"><span>${esc(t)} <span class="mut small">(${n})</span></span>
-<button class="btn grey sm" onclick="practiceTopic('${esc(s)}','${esc(t).replace(/'/g,"\\'")}')">Practice</button></p>`).join("")
+<button class="btn grey sm" onclick="practiceTopic('${esc(s)}','${esc(t).replace(/'/g,"\\'")}')">Practice</button> <button class="btn sm" onclick="examTopic('${esc(s)}','${esc(t).replace(/'/g,"\\'")}')">Exam</button></p>`).join("")
 :'<p class="mut small">No topics found for this subject.</p>'}
 async function practiceSubject(s){if(!await ensureSubject(s))return;
 practiceIds(pubQ().filter(q=>q.subject===s).map(q=>q.id),s+" Practice")}
 async function practiceTopic(s,t){if(!await ensureSubject(s))return;
 practiceIds(pubQ().filter(q=>q.subject===s&&(q.topic||"General")===t).map(q=>q.id),s+" — "+t)}
+async function examTopic(s,t){if(!await ensureSubject(s))return;
+const ids=pubQ().filter(q=>q.subject===s&&(q.topic||"General")===t).map(q=>q.id);
+if(!ids.length)return toast("No questions in this test.");
+startSession({name:s+" — "+t+" (Exam)",ids,mode:"test",timer:true,duration:Math.max(5,Math.round(ids.length*1.2)),immediate:false,neg:S.settings.neg,shuffleOpts:false})}
 async function practiceIds(ids,name){if(!ids.length)return toast("No questions available.");
 ids=await ensureForIds(ids);
 if(!ids.length)return toast("Questions could not be downloaded — check connection and retry.");
@@ -321,7 +328,7 @@ const types=[...new Set(pubQ().map(q=>q.type).filter(Boolean))];
 const m=matching(b);
 const notDl=b.subjects.filter(s=>!isDownloaded(s));
 $("#app").innerHTML=`<h1>🧩 Custom Module Builder</h1>${emptyBank()}
-<div class="card"><h2>1 · Subjects</h2><div class="row"><button class="btn grey sm" onclick="bAllSubj()">Select all 19</button>
+<div class="card"><h2>1 · Subjects</h2><div class="row"><button class="btn grey sm" onclick="bAllSubj()">Select all</button>
 <button class="btn grey sm" onclick="builder.subjects=[];vCustom()">Clear all</button></div><p>
 ${SUBJECTS.map(s=>`<span class="chip ${b.subjects.includes(s)?"on":""}" onclick="bToggle('subjects','${esc(s)}')">${ICONS[s]} ${esc(s)}</span>`).join("")}</p></div>
 <div class="card"><h2>2 · Topics</h2><input placeholder="Search topics…" value="${esc(b.topicSearch)}"
@@ -379,7 +386,7 @@ function bAllSubj(){builder.subjects=SUBJECTS.slice();vCustom()}
 async function createModule(start){const b=builder;b.name=($("#bName")||{}).value||b.name;
 let need=b.subjects.slice();
 if(!need.length&&b.topics.length)need=[...new Set(b.topics.map(k=>k.split("||")[0]))];
-if(!need.length){if(downloadedList().length<19&&!confirm("No subject selected — this module uses all 19 subjects. Download the full bank ("+fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)+")? Cancel to pick subjects first."))return;
+if(!need.length){if(downloadedList().length<19&&!confirm("No subject selected — this module uses all sections. Download the full bank ("+fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)+")? Cancel to pick subjects first."))return;
 need=SUBJECTS.slice()}
 if(!await ensureSubjects(need,"Downloading "+need.join(", ")))return;
 let ids=[...new Set(matching(b).map(q=>q.id))];
@@ -690,7 +697,7 @@ onchange="S.quiz.displayName=this.value.trim();save();toast('Saved')"></label>
 <label class="btn grey" style="display:inline-block">Import progress backup
 <input type="file" accept=".json" hidden onchange="importProgress(this)"></label>
 </div><p class="mut small">${manifestTotal()} questions in the full bank · ${Q.length} downloaded on this device.</p></div>
-<div class="card"><h2>⬇️ Downloaded subjects (${downloadedList().length}/19)</h2>
+<div class="card"><h2>⬇️ Downloaded subjects (${downloadedList().length}/${SUBJECTS.length})</h2>
 <p class="mut small">Subjects download when you open them and stay saved for offline practice. Full bank: ${fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)}.</p>
 ${SUBJECTS.map(s=>{const dl=isDownloaded(s);return `<p class="row" style="justify-content:space-between">
 <span>${ICONS[s]} <b>${esc(s)}</b> <span class="mut small">${subjectTotal(s)} questions · ${fmtMB(subjectBytes(s))}</span></span>
@@ -709,7 +716,7 @@ catch(e){toast("Paste a valid Firebase config JSON.")}}
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");
 s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
 /* Merge cloud data into local without wiping anything: union + newer-wins. */
-function mergeCloud(d){if(!d)return;
+function mergeCloud(d){if(!d)return;const sameBank=d.bankGen===BANK_GEN;if(sameBank){
 const newer=(a,b)=>((b&&b.lastAt)||0)>((a&&a.lastAt)||0)?b:a;
 Object.entries(d.progress||{}).forEach(([id,v])=>{S.progress[id]=newer(S.progress[id],v)});
 Object.entries(d.bookmarks||{}).forEach(([id,v])=>{const l=S.bookmarks[id];
@@ -723,13 +730,13 @@ const histIds=new Set(S.history.map(h=>h.id));
 (d.history||[]).forEach(h=>{if(!histIds.has(h.id))S.history.push(h)});
 S.history.sort((a,b)=>(a.at||0)-(b.at||0));
 Object.entries(d.daily||{}).forEach(([k,v])=>{S.daily[k]=Math.max(S.daily[k]||0,v||0)});
-if(d.msqbank){S.msqbank=S.msqbank||{progress:{},bookmarks:{},history:[],active:null,reports:{},overrides:{},deleted:{},downloaded:{}};
+}if(d.msqbank){S.msqbank=S.msqbank||{progress:{},bookmarks:{},history:[],active:null,reports:{},overrides:{},deleted:{},downloaded:{}};
 Object.entries(d.msqbank.progress||{}).forEach(([id,v])=>{S.msqbank.progress[id]=newer(S.msqbank.progress[id],v)});
 Object.entries(d.msqbank.bookmarks||{}).forEach(([id,v])=>{if(!S.msqbank.bookmarks[id])S.msqbank.bookmarks[id]=v});
 const mh=new Set(S.msqbank.history.map(h=>h.id));(d.msqbank.history||[]).forEach(h=>{if(!mh.has(h.id))S.msqbank.history.push(h)});
 S.msqbank.history.sort((a,b)=>(a.at||0)-(b.at||0));
 if(!S.msqbank.active&&d.msqbank.active)S.msqbank.active=d.msqbank.active}
-Object.entries(d.incorrectMeta||{}).forEach(([id,v])=>{const l=S.incorrectMeta[id];
+if(sameBank)Object.entries(d.incorrectMeta||{}).forEach(([id,v])=>{const l=S.incorrectMeta[id];
 S.incorrectMeta[id]=l?{...newer(l,v),count:Math.max(l.count||0,v.count||0),
 revised:!!(l.revised||v.revised),mastered:!!(l.mastered||v.mastered)}:v})}
 async function initFirebase(){const c=fbConfig();if(!c)return;
@@ -755,7 +762,7 @@ if(view==="live"||view==="lobby")render()});
 let syncT=null;window.__cbqSync=()=>{const u=firebase.auth().currentUser;if(!u)return;
 clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank}=S;
 firebase.firestore().collection("cqbankUsers").doc(u.uid)
-.set({progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,updatedAt:Date.now()},{merge:true})
+.set({progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,bankGen:BANK_GEN,updatedAt:Date.now()},{merge:true})
 .catch(e=>console.warn(e))},3000)}}
 catch(e){$("#syncBadge").textContent="Local mode (sync unavailable)";console.warn(e)}}
 async function fbAuth(kind){if(!window.firebase)return toast("Firebase still loading…");
@@ -1207,7 +1214,7 @@ function quizState(m){if(m.cancelled)return"cancelled";const now=Date.now();
 if(now<Date.parse(m.startAt))return"upcoming";
 if(now<Date.parse(m.endAt))return"live";return"ended"}
 function allQuizzes(){return QUIZ_INDEX?applyQuizCfg(QUIZ_INDEX.quizzes):[]}
-async function loadQuizIndex(){if(QUIZ_INDEX)return QUIZ_INDEX;
+async function loadQuizIndex(){if(QUIZ_PAUSED)return null;if(QUIZ_INDEX)return QUIZ_INDEX;
 try{const r=await fetch(QUIZ_INDEX_URL,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);
 QUIZ_INDEX=await r.json();quizIndexErr=""}catch(e){quizIndexErr="Live Quiz schedule could not load. Check connection and retry."}
 loadQuizConfig();return QUIZ_INDEX}
@@ -1255,7 +1262,7 @@ allQuizzes().forEach(m=>{if(m.cancelled)return;const st=quizState(m),t=Date.pars
 if(st==="live")out.push("🔴 "+m.title+" ("+m.subject+") is LIVE now — ends in "+cdText(Date.parse(m.endAt)-now));
 else if(t>0&&t<=15*60000)out.push("⏰ "+m.title+" starts in "+cdText(t));
 else if(t>0&&t<=3600000)out.push("📣 "+m.title+" starts in "+cdText(t)+" ("+fmtIST(m.startAt)+")");
-else if(m.type==="weekly"&&t>0&&t<=48*3600000)out.push("🏆 Weekly Mega Quiz "+fmtIST(m.startAt)+" — 100Q, all 19 subjects")});
+else if(m.type==="weekly"&&t>0&&t<=48*3600000)out.push("🏆 Weekly Mega Quiz "+fmtIST(m.startAt)+" — 100Q, all sections")});
 Object.values(S.quiz.results).forEach(r=>{if(r&&r.quizId)out.push("🏁 Result available: "+r.title+" — "+r.score+"/"+r.maxScore+" marks")});
 return[...new Set(out)].slice(0,6)}
 async function vLive(){if(QUIZ_PAUSED){$("#app").innerHTML=`<h1>🏆 Live Quiz</h1><div class="card empty"><div class="big">⏸️</div><p class="mut">Live Quiz abhi paused hai. Jald hi dobara start hoga.</p></div>`;return}$("#app").innerHTML=`<h1>🏆 Live Quiz</h1><div class="card empty"><div class="big">⏳</div><p class="mut">Loading schedule…</p></div>`;
@@ -1603,7 +1610,7 @@ const endAt=new Date(Date.parse(startAt)+duration*60000).toISOString();
 const password=$("#pqPass").value,limit=parseInt($("#pqLimit").value)||0;
 let subs=subject==="Mixed Subjects"?downloadedList():[subject];
 if(subject==="Mixed Subjects"&&subs.length<3){
-if(!confirm("Mixed private quiz uses downloaded subjects (currently "+subs.length+"). Download all 19 subjects (full bank) to create it?"))return;
+if(!confirm("Mixed private quiz uses downloaded subjects (currently "+subs.length+"). Download all sections (full bank) to create it?"))return;
 subs=SUBJECTS}
 if(!await ensureSubjects(subs,"Downloading "+subject))return;
 let pool=pubQ().filter(q=>subs.includes(q.subject)&&q.answer>=0&&q.answer<q.options.length);
@@ -1785,9 +1792,9 @@ answer:typeof q.answer==="number"?q.answer:"ABCDE".indexOf(String(q.answer||"").
 explanation:String(q.explanation||""),images:q.images||[],expImages:q.expImages||[],sourceId:q.sourceId||"",num:q.num??null,missingImages:q.missingImages||0,
 published:q.published!==false})).filter(q=>q.text&&q.options.length>=2)}
 function mergeImported(list,src,report,opts){opts=opts||{};report=report||{imported:0,duplicates:0,failed:0,missingAnswer:0,missingExp:0,missingImg:0,notes:[]};
-const seen=new Set(Q.map(q=>hash(q.text.toLowerCase().replace(/\s+/g," "))));
+const seen=new Set(Q.map(q=>q.id));
 const newQs=[];
-list.forEach(q=>{const key=hash(q.text.toLowerCase().replace(/\s+/g," "));
+list.forEach(q=>{const key=q.sourceId||hash(q.subject+"|"+(q.topic||"")+"|"+q.text.toLowerCase().replace(/\s+/g," "));
 if(seen.has(key)){report.duplicates++;const ex=qById(key);if(ex&&q.type==="pyq"&&ex.type!=="pyq"){ex.type="pyq";newQs.push(ex)}return}seen.add(key);
 q.id=key;q.addedAt=Date.now();q.issues=[];
 if(q.answer<0||q.answer>=q.options.length){q.issues.push("missing answer");report.missingAnswer++;q.answer=0}
