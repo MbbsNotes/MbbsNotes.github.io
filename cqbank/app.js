@@ -991,7 +991,10 @@ uid:u.uid,displayName:myName(),quizId:r.quizId,title:r.title,subject:r.subject,
 score:r.score,maxScore:r.maxScore,correct:r.correct,incorrect:r.incorrect,
 unattempted:r.unattempted,accuracy:r.accuracy,timeTakenSec:r.timeTakenSec,
 submittedAt:r.submittedAt,subjectBreakdown:r.subjectBreakdown});
-r.synced=true;save();return true}catch(e){console.warn(e);return false}}
+r.synced=true;save();return true}catch(e){console.warn(e);
+try{const d=await db.collection("quizResults").doc(r.quizId+"_"+u.uid).get();
+if(d.exists){r.synced=true;save();return true}}catch(_){}
+return false}}
 function viewQuizResult(quizId){const r=S.quiz.results[quizId];
 if(!r)return toast("No result for this quiz yet.");
 const m=allQuizzes().find(x=>x.quizId===quizId)||lobbyMeta||{quizId,title:r.title,subject:r.subject,endAt:new Date(0).toISOString()};
