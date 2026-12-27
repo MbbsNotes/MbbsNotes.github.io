@@ -81,6 +81,10 @@ min-width:210px;z-index:80;padding:6px;text-align:left}
 padding:11px 12px;border-radius:9px;font-weight:600}
 .dropdown button:hover{background:rgba(29,78,216,.1)}
 @media(max-width:560px){.ddname{display:none}}
+.ms-hero{background:linear-gradient(135deg,#0a1f44,#14418f 55%,#0d6e8c);color:#fff;border:0}
+.ms-logo{font-size:34px;font-weight:900;letter-spacing:.5px}.ms-logo span{color:#5eead4}
+.ms-white{background:#fff;color:#0a1f44}.ms-ghostw{color:#fff!important;border-color:rgba(255,255,255,.7)!important}
+@media(max-width:560px){.ms-logo{font-size:28px}}
 </style></head><body>
 <div id="cbq">
 <header class="top"><div><div class="logo">Cq<span>BANK</span></div><div class="tag">NEET PG · INI-CET · FMGE · UPSC CMS · MBBS</div></div>
@@ -260,14 +264,14 @@ async function clearDownloadedBank(){if(!confirm("Remove downloaded questions fr
 Q=[];S.settings.downloadedSubjects={};delete S.settings.bankVersion;save();
 await persistQuestions();toast("Downloaded bank cleared. Progress kept ✓");render()}
 /* ---------- Navigation ---------- */
-const NAV=[["home","🏠","Home"],["live","🏆","Live Quiz"],["qbank","📚","QBank"],["custom","🧩","Custom Modules"],["bookmarks","🔖","Bookmarks"],
+const NAV=[["home","🏠","Home"],["live","🏆","Live Quiz"],["qbank","📚","QBank"],["msqbank","🩺","MSqbank"],["custom","🧩","Custom Modules"],["bookmarks","🔖","Bookmarks"],
 ["incorrect","❌","Incorrect"],["revision","🔁","Revision"],["performance","📊","Performance"],["history","🕘","Test History"],["settings","⚙️","Settings"]];
 function renderNav(){$("#sideNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')">${n[1]} ${n[2]}</button>`).join("");
 $("#botNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')"><span class="ic">${n[1]}</span>${n[2].split(" ")[0]}</button>`).join("")}
-function go(v){if(lbUnsub){lbUnsub();lbUnsub=null}view=v;att=null;render()}
+function go(v){if(typeof msTimer!=="undefined"&&msTimer)clearInterval(msTimer);if(lbUnsub){lbUnsub();lbUnsub=null}view=v;att=null;render()}
 function render(){renderNav();renderAuthNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bookmarks:vBookmarks,incorrect:vIncorrect,
 revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults,live:vLive,lobby:vLobby,quizAttempt:vQuizAttempt,quizResult:vQuizResult,
-login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy};
+msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy};
 (m[view]||vHome)();window.scrollTo(0,0)}
 let bankLoading=false,bankLoadError="";
 function emptyBank(){if(manifestLoading&&!MANIFEST)return `<div class="card empty"><div class="big">⏳</div><h2>Loading subject list…</h2><p class="mut">Only a tiny list downloads first — subjects download when you open them.</p></div>`;
@@ -297,6 +301,7 @@ ${S.activeSession?`<p style="margin-top:14px"><button class="btn" onclick="resum
 last?`<p class="mut" style="margin-top:14px">Last module: <b>${esc(last.name)}</b> — ${last.correct}/${last.total} correct (${last.accuracy}%)</p>`:""}
 </div>
 <div id="liveBanner"></div>
+<div class="card ms-hero"><div class="ms-logo">MS<span>qbank</span></div><p style="margin:6px 0 0;opacity:.92">New independent question bank inside CqBank — separate tests, progress & analytics.</p><div class="row" style="margin-top:12px"><button class="btn ms-white" onclick="go('msqbank')">Open MSqbank →</button></div></div>
 ${st.total?statCards(st):emptyBank()}
 <div class="grid g2" style="margin-top:16px">
 <div class="card"><h2>🎯 Daily goal</h2><p><b>${doneToday}</b> / ${goal} questions today</p>
@@ -792,6 +797,12 @@ const histIds=new Set(S.history.map(h=>h.id));
 (d.history||[]).forEach(h=>{if(!histIds.has(h.id))S.history.push(h)});
 S.history.sort((a,b)=>(a.at||0)-(b.at||0));
 Object.entries(d.daily||{}).forEach(([k,v])=>{S.daily[k]=Math.max(S.daily[k]||0,v||0)});
+if(d.msqbank){S.msqbank=S.msqbank||{progress:{},bookmarks:{},history:[],active:null,reports:{},overrides:{},deleted:{},downloaded:{}};
+Object.entries(d.msqbank.progress||{}).forEach(([id,v])=>{S.msqbank.progress[id]=newer(S.msqbank.progress[id],v)});
+Object.entries(d.msqbank.bookmarks||{}).forEach(([id,v])=>{if(!S.msqbank.bookmarks[id])S.msqbank.bookmarks[id]=v});
+const mh=new Set(S.msqbank.history.map(h=>h.id));(d.msqbank.history||[]).forEach(h=>{if(!mh.has(h.id))S.msqbank.history.push(h)});
+S.msqbank.history.sort((a,b)=>(a.at||0)-(b.at||0));
+if(!S.msqbank.active&&d.msqbank.active)S.msqbank.active=d.msqbank.active}
 Object.entries(d.incorrectMeta||{}).forEach(([id,v])=>{const l=S.incorrectMeta[id];
 S.incorrectMeta[id]=l?{...newer(l,v),count:Math.max(l.count||0,v.count||0),
 revised:!!(l.revised||v.revised),mastered:!!(l.mastered||v.mastered)}:v})}
@@ -816,9 +827,9 @@ renderAuthNav();
 loadQuizConfig();if(["settings","dashboard","profile","login","signup"].includes(view))render();
 if(view==="live"||view==="lobby")render()});
 let syncT=null;window.__cbqSync=()=>{const u=firebase.auth().currentUser;if(!u)return;
-clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta}=S;
+clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank}=S;
 firebase.firestore().collection("cqbankUsers").doc(u.uid)
-.set({progress,bookmarks,folders,modules,history,daily,incorrectMeta,updatedAt:Date.now()},{merge:true})
+.set({progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,updatedAt:Date.now()},{merge:true})
 .catch(e=>console.warn(e))},3000)}}
 catch(e){$("#syncBadge").textContent="Local mode (sync unavailable)";console.warn(e)}}
 async function fbAuth(kind){if(!window.firebase)return toast("Firebase still loading…");
@@ -1955,6 +1966,268 @@ difficulty:el.getAttribute("data-difficulty")||"",
 text,options,answer,explanation,images,expImages:[],published:true}}
 /* ---------- Hosted bank: manifest only on first visit ---------- */
 async function loadHostedBank(force){await loadManifest(force);if(force)render()}
+
+/* ================= MSqbank (independent section inside CqBank) =================
+   Separate data (data/msqbank/), separate progress namespace S.msqbank,
+   separate IndexedDB. Existing CqBank bank/progress untouched. */
+const MS_MANIFEST_URL="https://mbbsnotes.github.io/cqbank/data/msqbank/manifest.json";
+S.msqbank=S.msqbank||{progress:{},bookmarks:{},history:[],active:null,reports:{},overrides:{},deleted:{},downloaded:{}};
+["progress","bookmarks","reports","overrides","deleted","downloaded"].forEach(k=>S.msqbank[k]=S.msqbank[k]||{});
+S.msqbank.history=S.msqbank.history||[];
+let MS_MAN=null,MS_Q={},MS_LOADED={},msTab="dash",msAtt=null,msTimer=null,msCustomSel={subjects:new Set(),cats:new Set(),tests:new Set(),filter:"all",count:20,mode:"practice",timerMin:0};
+try{MS_MAN=JSON.parse(localStorage.getItem("msqbank_manifest")||"null")}catch(e){}
+function msSave(){save()}
+function msSanitize(h){const d=document.createElement("div");d.innerHTML=String(h||"");
+d.querySelectorAll("script,style,iframe,object,embed,link,meta,form").forEach(e=>e.remove());
+d.querySelectorAll("*").forEach(e=>{[...e.attributes].forEach(a=>{const n=a.name.toLowerCase();
+if(n.startsWith("on")||((n==="href"||n==="src")&&/^\s*javascript:/i.test(a.value)))e.removeAttribute(a.name)})});
+return d.innerHTML}
+async function msLoadManifest(){if(MS_MAN&&MS_MAN._fresh)return MS_MAN;
+try{const r=await fetch(MS_MANIFEST_URL,{cache:"no-cache"});if(!r.ok)throw 0;MS_MAN=await r.json();MS_MAN._fresh=1;
+try{localStorage.setItem("msqbank_manifest",JSON.stringify(MS_MAN))}catch(e){}}catch(e){}
+return MS_MAN}
+function msIdb(){return new Promise((res,rej)=>{const r=indexedDB.open("msqbank_db",1);
+r.onupgradeneeded=()=>r.result.createObjectStore("questions",{keyPath:"id"});
+r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function msCacheLoad(){try{const db=await msIdb();const all=await new Promise((res,rej)=>{
+const rq=db.transaction("questions").objectStore("questions").getAll();
+rq.onsuccess=()=>res(rq.result||[]);rq.onerror=()=>rej(rq.error)});
+all.forEach(q=>{MS_Q[q.id]=q;MS_LOADED[q.category]=1})}catch(e){}}
+async function msCachePut(list){try{const db=await msIdb();await new Promise((res,rej)=>{
+const tx=db.transaction("questions","readwrite"),st=tx.objectStore("questions");
+list.forEach(q=>st.put(q));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}
+async function msEnsureCats(cats,label){await msLoadManifest();if(!MS_MAN){toast("MSqbank list unavailable — check connection.");return false}
+const need=cats.filter(c=>!MS_LOADED[c]);if(!need.length)return true;
+const parts=MS_MAN.parts.filter(p=>need.includes(p.category));
+const tot=parts.reduce((a,p)=>a+p.bytes,0)||1;let done=0;
+for(const p of parts){loadOverlay(label||"Downloading MSqbank",p.category+" · "+fmtMB(done)+" / "+fmtMB(tot),done/tot*100);
+let list=null;for(let a=0;a<2&&!list;a++){try{const r=await fetch(p.url);if(!r.ok)throw 0;list=await r.json()}catch(e){}}
+if(!list){hideLoadOverlay();toast("Download failed — retry.");return false}
+list.forEach(q=>MS_Q[q.id]=q);await msCachePut(list);done+=p.bytes;
+if(!parts.slice(parts.indexOf(p)+1).some(x=>x.category===p.category)){MS_LOADED[p.category]=1;
+S.msqbank.downloaded[p.category]=Date.now();msSave()}}
+hideLoadOverlay();return true}
+const msAllCats=()=>MS_MAN?MS_MAN.categories.map(c=>c.name):[];
+async function msEnsureAll(){return msEnsureCats(msAllCats(),"Downloading MSqbank")}
+function msApplyOverrides(q){const o=S.msqbank.overrides[q.id];return o?{...q,...o}:q}
+const msList=()=>Object.values(MS_Q).filter(q=>!S.msqbank.deleted[q.id]).map(msApplyOverrides);
+function msStats(){const total=MS_MAN?MS_MAN.total:Object.keys(MS_Q).length;let at=0,cor=0,inc=0;
+Object.values(S.msqbank.progress).forEach(p=>{if(p&&p.attempts){at++;if(p.lastResult==="correct")cor++;else if(p.lastResult==="incorrect")inc++}});
+return{total,attempted:at,correct:cor,incorrect:inc,unattempted:Math.max(0,total-at),
+accuracy:at?Math.round(cor/at*100):0,completion:total?Math.round(at/total*100):0,
+bookmarked:Object.keys(S.msqbank.bookmarks).length}}
+function msSubjectStats(name,total){let at=0,cor=0;
+Object.values(S.msqbank.progress).forEach(p=>{if(p&&p.subject===name&&p.attempts){at++;if(p.lastResult==="correct")cor++}});
+return{total,attempted:at,accuracy:at?Math.round(cor/at*100):0}}
+function msWeakTopics(){const m={};Object.values(S.msqbank.progress).forEach(p=>{if(!p||!p.attempts)return;
+const k=p.topic||p.subject||"General";m[k]=m[k]||{topic:k,at:0,cor:0};m[k].at++;if(p.lastResult==="correct")m[k].cor++});
+return Object.values(m).filter(x=>x.at>=3).map(x=>({...x,acc:Math.round(x.cor/x.at*100)}))
+.sort((a,b)=>a.acc-b.acc).slice(0,8)}
+function msHero(){const st=msStats();return `<div class="card ms-hero"><div class="ms-logo">MS<span>qbank</span></div>
+<p style="margin:6px 0 0;opacity:.92">Independent question bank inside CqBank — ${MS_MAN?MS_MAN.total.toLocaleString():"…"} questions · ${MS_MAN?MS_MAN.tests:"…"} tests · own progress, bookmarks & analytics.</p>
+<div class="row" style="margin-top:14px">
+<button class="btn ms-white" onclick="msStartPractice()">▶ Start Practice</button>
+${S.msqbank.active?`<button class="btn teal" onclick="msResume()">↩ Continue Practice</button>`:""}
+<button class="btn ghost ms-ghostw" onclick="msTab='custom';vMsqbank()">🧩 Custom Module</button>
+<button class="btn ghost ms-ghostw" onclick="msRevision('bookmarked')">🔖 Bookmarked (${st.bookmarked})</button>
+<button class="btn ghost ms-ghostw" onclick="msRevision('incorrect')">❌ Incorrect (${st.incorrect})</button>
+<button class="btn ghost ms-ghostw" onclick="msTab='analytics';vMsqbank()">📊 Analytics</button>
+<button class="btn ghost ms-ghostw" onclick="msTab='history';vMsqbank()">🕘 Test History</button></div></div>`}
+function msTabs(){return `<div class="row" style="margin-bottom:14px">${[["dash","🏠 Dashboard"],["subjects","📚 Subjects"],["tests","📝 Tests"],["custom","🧩 Custom Module"],["analytics","📊 Analytics"],["history","🕘 History"]]
+.map(t=>`<button class="chip ${msTab===t[0]?"on":""}" onclick="msTab='${t[0]}';vMsqbank()">${t[1]}</button>`).join("")}</div>`}
+async function vMsqbank(){const app=$("#app");app.innerHTML=`<h1>🩺 MSqbank</h1><div class="card empty"><div class="big">⏳</div><p class="mut">Loading MSqbank…</p></div>`;
+await msLoadManifest();await msCacheLoad();if(view!=="msqbank")return;
+if(!MS_MAN){app.innerHTML=`<h1>🩺 MSqbank</h1><div class="card empty"><div class="big">📥</div><h2>MSqbank unavailable</h2><p class="mut">Check your connection and retry.</p><button class="btn" onclick="vMsqbank()">Retry</button></div>`;return}
+const st=msStats();let body="";
+if(msTab==="dash"){const weak=msWeakTopics();
+body=`<div class="grid g4">${[["Total questions",st.total.toLocaleString()],["Subjects",MS_MAN.subjects.length],["Tests / Topics",MS_MAN.tests],
+["Attempted",st.attempted],["Correct",st.correct],["Incorrect",st.incorrect],["Accuracy",st.accuracy+"%"],["Completion",st.completion+"%"]]
+.map(x=>`<div class="card" style="margin:0"><div class="mut small">${x[0]}</div><div class="stat">${x[1]}</div></div>`).join("")}</div>
+<div class="grid g2" style="margin-top:16px"><div class="card"><h2>📈 Subject-wise performance</h2>
+${MS_MAN.subjects.map(s=>{const x=msSubjectStats(s.name,s.count);return `<div class="row" style="justify-content:space-between"><span>${ICONS[s.name]||"🩺"} <b>${esc(s.name)}</b> <span class="mut small">${x.attempted}/${x.total} · ${x.accuracy}%</span></span></div><div class="bar" style="margin:5px 0 12px"><i style="width:${x.total?x.attempted/x.total*100:0}%"></i></div>`}).join("")}</div>
+<div><div class="card"><h2>🎯 Weak topics</h2>${weak.length?weak.map(w=>`<p><b>${esc(w.topic)}</b> <span class="mut small">${w.cor}/${w.at} · ${w.acc}%</span></p>`).join(""):'<p class="mut">Attempt at least 3 questions in a topic to see weak areas.</p>'}</div>
+<div class="card"><h2>🕘 Recent activity</h2>${S.msqbank.history.length?S.msqbank.history.slice(-5).reverse().map(h=>`<p><b>${esc(h.name)}</b><br><span class="mut small">${new Date(h.at).toLocaleString()} · ${h.correct}/${h.total} · ${h.accuracy}%</span></p>`).join(""):'<p class="mut">No MSqbank activity yet.</p>'}</div></div></div>`}
+else if(msTab==="subjects"){body=`<div class="grid g2">${MS_MAN.subjects.map(s=>{const x=msSubjectStats(s.name,s.count);
+return `<div class="card" style="margin:0"><h2>${ICONS[s.name]||"🩺"} ${esc(s.name)}</h2>
+<p class="mut small">${s.count} questions · ${x.attempted} attempted · ${x.accuracy}% accuracy</p>
+<div class="bar"><i style="width:${s.count?x.attempted/s.count*100:0}%"></i></div>
+<div class="row" style="margin-top:12px"><button class="btn sm" onclick="msSubjectPractice('${esc(s.name)}')">▶ Start Practice</button>
+<button class="btn grey sm" onclick="msTab='custom';msCustomSel.subjects=new Set(['${esc(s.name)}']);vMsqbank()">🧩 Custom Module</button></div></div>`}).join("")}</div>
+<p class="mut small">Subject is shown only where the source test clearly names it; other tests are under “Mixed / General” and keep their original test organisation in the Tests tab. Radiology has no subject-labelled test in the source.</p>`}
+else if(msTab==="tests"){body=MS_MAN.categories.map(c=>`<div class="card"><h2>${esc(c.name)}</h2>
+<p class="mut small">${c.tests} tests · ${c.count} questions ${MS_LOADED[c.name]?'<span class="pill ok">Downloaded ✓</span>':""}</p>
+${MS_MAN.testMeta.filter(t=>t.category===c.name).map(t=>`<p class="row" style="justify-content:space-between"><span><b>${esc(t.title)}</b> <span class="mut small">${t.count} Q${t.duration?" · "+t.duration+" min":""} · ${esc(t.subject)}</span></span>
+<span class="row"><button class="btn sm" onclick="msTestPractice('${esc(t.id)}','practice')">Practice</button>
+<button class="btn grey sm" onclick="msTestPractice('${esc(t.id)}','exam')">Exam</button></span></p>`).join("")}</div>`).join("")}
+else if(msTab==="custom"){body=msCustomHtml()}
+else if(msTab==="analytics"){const weak=msWeakTopics();
+body=`<div class="grid g4">${[["Attempted",st.attempted],["Accuracy",st.accuracy+"%"],["Correct",st.correct],["Incorrect",st.incorrect],["Completion",st.completion+"%"],["Bookmarked",st.bookmarked],["Tests done",S.msqbank.history.length],["Unattempted",st.unattempted]]
+.map(x=>`<div class="card" style="margin:0"><div class="mut small">${x[0]}</div><div class="stat">${x[1]}</div></div>`).join("")}</div>
+<div class="card" style="margin-top:16px"><h2>Subject-wise performance</h2>
+${MS_MAN.subjects.map(s=>{const x=msSubjectStats(s.name,s.count);return `<p class="row" style="justify-content:space-between"><span>${ICONS[s.name]||"🩺"} <b>${esc(s.name)}</b></span><span class="mut small">${x.attempted}/${x.total} · ${x.accuracy}%</span></p><div class="bar" style="margin:4px 0 10px"><i style="width:${x.total?x.attempted/x.total*100:0}%"></i></div>`}).join("")}</div>
+<div class="card"><h2>🎯 Weak topics</h2>${weak.length?weak.map(w=>`<p><b>${esc(w.topic)}</b> <span class="mut small">${w.acc}% (${w.cor}/${w.at})</span></p>`).join(""):'<p class="mut">Not enough attempts yet.</p>'}</div>`}
+else if(msTab==="history"){body=`<div class="card"><h2>🕘 MSqbank Test History</h2>
+${S.msqbank.history.length?S.msqbank.history.slice().reverse().map(h=>`<p><b>${esc(h.name)}</b> <span class="pill">${esc(h.mode)}</span><br><span class="mut small">${new Date(h.at).toLocaleString()} · ${h.correct} correct · ${h.incorrect} incorrect · ${h.unattempted} unattempted · ${h.accuracy}%</span></p>`).join(""):'<p class="mut">No tests completed yet.</p>'}</div>`}
+app.innerHTML=`<h1>🩺 MSqbank</h1>${msHero()}${msTabs()}${body}${msAdminHtml()}`;window.scrollTo(0,0)}
+function msCustomHtml(){const sel=msCustomSel;
+const chip=(set,val,label)=>`<span class="chip ${set.has(val)?"on":""}" onclick="msToggleSel('${set===sel.subjects?"subjects":set===sel.cats?"cats":"tests"}','${esc(val)}')">${esc(label||val)}</span>`;
+return `<div class="card"><h2>🧩 MSqbank Custom Module</h2>
+<h3>Subjects</h3><div>${MS_MAN.subjects.map(s=>chip(sel.subjects,s.name,s.name+" ("+s.count+")")).join("")}</div>
+<h3 style="margin-top:14px">Categories</h3><div>${MS_MAN.categories.map(c=>chip(sel.cats,c.name,c.name+" ("+c.count+")")).join("")}</div>
+<h3 style="margin-top:14px">Tests / Topics</h3><div style="max-height:220px;overflow:auto">${MS_MAN.testMeta.map(t=>chip(sel.tests,t.id,t.title+" ("+t.count+")")).join("")}</div>
+<div class="grid g3" style="margin-top:14px">
+<label class="f">Questions<select id="msCount">${[5,10,15,20,25,40,50,100].map(n=>`<option ${sel.count===n?"selected":""}>${n}</option>`).join("")}</select></label>
+<label class="f">Filter<select id="msFilter">${[["all","All questions"],["unattempted","Unattempted"],["incorrect","Incorrect"],["bookmarked","Bookmarked"],["attempted","Previously attempted"]].map(f=>`<option value="${f[0]}" ${sel.filter===f[0]?"selected":""}>${f[1]}</option>`).join("")}</select></label>
+<label class="f">Mode<select id="msMode"><option value="practice" ${sel.mode==="practice"?"selected":""}>Practice (instant answers)</option><option value="exam" ${sel.mode==="exam"?"selected":""}>Exam (timed, answers at end)</option></select></label>
+<label class="f">Timer (minutes, 0 = none)<input id="msTimerMin" type="number" min="0" max="300" value="${sel.timerMin}"></label></div>
+<p class="mut small">Exam year / difficulty filters are not shown — the source data does not carry those fields.</p>
+<div class="row"><button class="btn" onclick="msGenerateCustom()">Generate & Start Module</button>
+<button class="btn grey" onclick="msCustomSel={subjects:new Set(),cats:new Set(),tests:new Set(),filter:'all',count:20,mode:'practice',timerMin:0};vMsqbank()">Clear</button></div>
+<p id="msMatch" class="mut small"></p></div>`}
+function msToggleSel(kind,val){const set=msCustomSel[kind];set.has(val)?set.delete(val):set.add(val);vMsqbank()}
+async function msGenerateCustom(){const sel=msCustomSel;
+sel.count=+($("#msCount")||{}).value||20;sel.filter=($("#msFilter")||{}).value||"all";
+sel.mode=($("#msMode")||{}).value||"practice";sel.timerMin=+($("#msTimerMin")||{}).value||0;
+const cats=sel.cats.size?[...sel.cats]:msAllCats();
+if(!await msEnsureCats(cats))return;
+let pool=msList().filter(q=>(!sel.subjects.size||sel.subjects.has(q.subject))&&
+(!sel.cats.size||sel.cats.has(q.category))&&(!sel.tests.size||sel.tests.has(q.testId)));
+pool=pool.filter(q=>{const p=S.msqbank.progress[q.id];
+if(sel.filter==="unattempted")return!(p&&p.attempts);
+if(sel.filter==="attempted")return p&&p.attempts;
+if(sel.filter==="incorrect")return p&&p.lastResult==="incorrect";
+if(sel.filter==="bookmarked")return!!S.msqbank.bookmarks[q.id];return true});
+if(!pool.length)return toast("No matching MSqbank questions. Change filters.");
+const ids=shuffle(pool).slice(0,sel.count).map(q=>q.id);
+msBegin(ids,"MSqbank Custom Module",sel.mode,sel.timerMin*60)}
+async function msStartPractice(){if(!await msEnsureAll())return;
+const pool=msList().filter(q=>!(S.msqbank.progress[q.id]&&S.msqbank.progress[q.id].attempts));
+msBegin(shuffle(pool.length?pool:msList()).slice(0,20).map(q=>q.id),"MSqbank Practice","practice",0)}
+async function msSubjectPractice(name){await msLoadManifest();
+const cats=[...new Set(MS_MAN.testMeta.filter(t=>t.subject===name).map(t=>t.category))];
+if(name==="Mixed / General"||!cats.length){if(!await msEnsureAll())return}
+else if(!await msEnsureCats(cats))return;
+const pool=msList().filter(q=>q.subject===name);
+if(!pool.length)return toast("No questions found for "+name);
+msBegin(shuffle(pool).slice(0,Math.min(40,pool.length)).map(q=>q.id),"MSqbank · "+name,"practice",0)}
+async function msTestPractice(testId,mode){await msLoadManifest();
+const t=MS_MAN.testMeta.find(x=>x.id===testId);if(!t)return;
+if(!await msEnsureCats([t.category]))return;
+const ids=msList().filter(q=>q.testId===testId).map(q=>q.id);
+if(!ids.length)return toast("Test questions unavailable.");
+msBegin(ids,"MSqbank · "+t.title,mode,mode==="exam"?(t.duration||0)*60:0)}
+async function msRevision(kind){if(!await msEnsureAll())return;
+let ids=kind==="bookmarked"?Object.keys(S.msqbank.bookmarks)
+:Object.entries(S.msqbank.progress).filter(([,p])=>p&&p.lastResult==="incorrect").map(([id])=>id);
+ids=ids.filter(id=>MS_Q[id]&&!S.msqbank.deleted[id]);
+if(!ids.length)return toast(kind==="bookmarked"?"No bookmarked MSqbank questions yet.":"No incorrect MSqbank questions yet.");
+msBegin(shuffle(ids).slice(0,40),"MSqbank Revision · "+kind,"practice",0)}
+function msBegin(ids,name,mode,secs){msAtt={ids,idx:0,answers:{},submitted:{},marked:{},name,mode,
+startedAt:Date.now(),deadline:secs?Date.now()+secs*1000:0,elapsedBase:0};
+S.msqbank.active={...msAtt};msSave();view="msAttempt";render()}
+async function msResume(){const a=S.msqbank.active;if(!a)return toast("Nothing to resume.");
+if(!await msEnsureAll())return;msAtt=a;view="msAttempt";render()}
+function msCur(){return msApplyOverrides(MS_Q[msAtt.ids[msAtt.idx]])}
+function msFmtTime(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function vMsAttempt(){if(!msAtt){view="msqbank";return vMsqbank()}
+const q=msCur();if(!q){$("#app").innerHTML=`<div class="card empty"><p>Question unavailable.</p><button class="btn" onclick="go('msqbank')">Back to MSqbank</button></div>`;return}
+const sel=msAtt.answers[q.id],sub=msAtt.submitted[q.id],exam=msAtt.mode==="exam";
+const answered=Object.keys(msAtt.answers).length;
+const imgs=(q.qImages||[]).map(u=>`<img class="qimg" src="${esc(u)}" alt="Question image" loading="lazy" onclick="zoomImg(this.src)">`).join("");
+const eimgs=sub&&!exam?(q.eImages||[]).map(u=>`<img class="qimg" src="${esc(u)}" alt="Explanation image" loading="lazy" onclick="zoomImg(this.src)">`).join(""):"";
+$("#app").innerHTML=`<div class="quizbar"><b>${esc(msAtt.name)}</b><span class="pill">${exam?"Exam":"Practice"}</span>
+<span>Q ${msAtt.idx+1}/${msAtt.ids.length}</span><span id="msClock">⏱ ${msFmtTime(msAtt.deadline?(msAtt.deadline-Date.now())/1000:(Date.now()-msAtt.startedAt)/1000)}</span>
+<span class="sp"></span><button class="btn grey sm" onclick="msExit()">Save & Exit</button>
+<button class="btn teal sm" onclick="msFinish()">${exam?"Submit Exam":"Finish"}</button></div>
+<div class="bar" style="margin-bottom:14px"><i style="width:${answered/msAtt.ids.length*100}%"></i></div>
+<div class="att"><div class="card"><div class="row"><span class="pill">${esc(q.subject)}</span><span class="pill">${esc(q.topic)}</span>
+${S.msqbank.bookmarks[q.id]?'<span class="pill warn">🔖 Bookmarked</span>':""}${msAtt.marked[q.id]?'<span class="pill warn">🚩 Marked</span>':""}</div>
+<div style="font-size:17px;line-height:1.55;margin-top:12px">${q.raw?msSanitize(q.raw):esc(q.text)}</div>${imgs}
+<div>${q.options.map(o=>{let cls="opt";if(sel===o.label)cls+=" sel";
+if(sub&&!exam&&o.label===q.answer)cls+=" right";if(sub&&!exam&&sel===o.label&&sel!==q.answer)cls+=" wrong";
+return `<button class="${cls}" ${sub&&!exam?"disabled":""} onclick="msSelect('${o.label}')"><b>${o.label}.</b> ${esc(o.text)}</button>`}).join("")}</div>
+${sub&&!exam?`<div class="card" style="background:rgba(13,148,136,.08)"><h3>${sel===q.answer?"✅ Correct":"❌ Incorrect"} — Correct answer: ${esc(q.answer)}</h3>
+<div>${msSanitize(q.explanation)||'<p class="mut">No explanation in source.</p>'}</div>${eimgs}</div>`:""}
+<div class="row" style="margin-top:14px">
+<button class="btn grey" ${msAtt.idx===0?"disabled":""} onclick="msNav(-1)">← Previous</button>
+${!exam&&!sub?`<button class="btn" onclick="msSubmit()">Submit Answer</button>`:""}
+<button class="btn grey" ${msAtt.idx>=msAtt.ids.length-1?"disabled":""} onclick="msNav(1)">Next →</button>
+<button class="btn ghost" onclick="msBookmark()">${S.msqbank.bookmarks[q.id]?"🔖 Bookmarked":"🔖 Bookmark"}</button>
+<button class="btn ghost" onclick="msMark()">${msAtt.marked[q.id]?"🚩 Marked":"🚩 Mark for Review"}</button>
+<button class="btn ghost" onclick="msReport()">⚠️ Report</button></div></div>
+<div class="card"><h3>Question Palette</h3><div class="pal">${msAtt.ids.map((id,i)=>{let cls="";
+if(msAtt.marked[id])cls="rev";else if(msAtt.submitted[id]&&!exam)cls=msAtt.answers[id]===MS_Q[id].answer?"ok":"bad";
+else if(msAtt.answers[id])cls="vis";if(i===msAtt.idx)cls+=" cur";
+return `<button class="${cls}" onclick="msGoto(${i})">${i+1}${S.msqbank.bookmarks[id]?'<span class="dot"></span>':""}</button>`}).join("")}</div>
+<p class="mut small">${answered} answered · ${msAtt.ids.length-answered} remaining</p></div></div>`;
+clearInterval(msTimer);msTimer=setInterval(()=>{const el=document.getElementById("msClock");
+if(!el||view!=="msAttempt"){clearInterval(msTimer);return}
+if(msAtt.deadline){const left=(msAtt.deadline-Date.now())/1000;el.textContent="⏱ "+msFmtTime(left);
+if(left<=0){clearInterval(msTimer);toast("Time up — submitting.");msFinish(true)}}
+else el.textContent="⏱ "+msFmtTime((Date.now()-msAtt.startedAt)/1000)},1000)}
+function msPersistActive(){if(msAtt){S.msqbank.active={...msAtt};msSave()}}
+function msSelect(l){const q=msCur();if(msAtt.submitted[q.id]&&msAtt.mode!=="exam")return;
+msAtt.answers[q.id]=l;msPersistActive();vMsAttempt()}
+function msRecord(q,sel){const p=S.msqbank.progress[q.id]||{attempts:0,correct:0,incorrect:0};
+p.attempts++;const ok=sel===q.answer;if(ok)p.correct++;else p.incorrect++;
+p.lastResult=ok?"correct":"incorrect";p.lastAt=Date.now();p.subject=q.subject;p.topic=q.topic;p.category=q.category;
+S.msqbank.progress[q.id]=p}
+function msSubmit(){const q=msCur();const sel=msAtt.answers[q.id];
+if(!sel)return toast("Select an option first.");
+if(!msAtt.submitted[q.id]){msAtt.submitted[q.id]=1;msRecord(q,sel)}
+msPersistActive();vMsAttempt()}
+function msNav(d){msAtt.idx=Math.min(msAtt.ids.length-1,Math.max(0,msAtt.idx+d));msPersistActive();vMsAttempt();window.scrollTo(0,0)}
+function msGoto(i){msAtt.idx=i;msPersistActive();vMsAttempt();window.scrollTo(0,0)}
+function msBookmark(){const q=msCur();
+if(S.msqbank.bookmarks[q.id])delete S.msqbank.bookmarks[q.id];
+else S.msqbank.bookmarks[q.id]={at:Date.now(),subject:q.subject,topic:q.topic};
+msSave();vMsAttempt()}
+function msMark(){const q=msCur();msAtt.marked[q.id]=!msAtt.marked[q.id];msPersistActive();vMsAttempt()}
+function msReport(){const q=msCur();const why=prompt("Report this question — what is wrong? (saved for admin review)");
+if(why===null)return;S.msqbank.reports[q.id]={why,at:Date.now(),topic:q.topic};msSave();toast("Report saved ✓")}
+function msExit(){msPersistActive();clearInterval(msTimer);view="msqbank";msTab="dash";render()}
+function msFinish(auto){if(!msAtt)return;clearInterval(msTimer);
+let cor=0,inc=0;msAtt.ids.forEach(id=>{const q=MS_Q[id];if(!q)return;const sel=msAtt.answers[id];
+if(sel){if(msAtt.mode==="exam"&&!msAtt.submitted[id]){msAtt.submitted[id]=1;msRecord(q,sel)}
+if(sel===q.answer)cor++;else inc++}});
+const total=msAtt.ids.length,un=total-cor-inc;
+const rec={id:uid(),name:msAtt.name,mode:msAtt.mode,at:Date.now(),total,correct:cor,incorrect:inc,
+unattempted:un,accuracy:(cor+inc)?Math.round(cor/(cor+inc)*100):0,ids:msAtt.ids.slice(),
+answers:{...msAtt.answers}};
+S.msqbank.history.push(rec);S.msqbank.active=null;msSave();
+window.__msLastResult=rec;msAtt=null;view="msResults";render()}
+function vMsResults(){const r=window.__msLastResult;
+if(!r){view="msqbank";return vMsqbank()}
+$("#app").innerHTML=`<h1>📊 MSqbank Result</h1><div class="card"><h2>${esc(r.name)}</h2>
+<div class="grid g4">${[["Score",r.correct+"/"+r.total],["Accuracy",r.accuracy+"%"],["Correct",r.correct],["Incorrect",r.incorrect],["Unattempted",r.unattempted]]
+.map(x=>`<div class="card" style="margin:0"><div class="mut small">${x[0]}</div><div class="stat">${x[1]}</div></div>`).join("")}</div>
+<div class="row" style="margin-top:14px"><button class="btn" onclick="go('msqbank')">Back to MSqbank</button>
+<button class="btn grey" onclick="msTab='history';go('msqbank')">Test History</button></div></div>
+<div class="card"><h2>Review</h2>${r.ids.map((id,i)=>{const q=MS_Q[id];if(!q)return"";
+const sel=r.answers[id];return `<details><summary>Q${i+1} · ${sel?(sel===q.answer?"✅ Correct":"❌ Incorrect"):"⏭ Unattempted"} · ${esc(q.topic)}</summary>
+<div style="margin-top:8px">${q.raw?msSanitize(q.raw):esc(q.text)}
+${(q.qImages||[]).map(u=>`<img class="qimg" src="${esc(u)}" loading="lazy" onclick="zoomImg(this.src)">`).join("")}
+${q.options.map(o=>`<p class="${o.label===q.answer?"pill ok":sel===o.label?"pill err":""}"><b>${o.label}.</b> ${esc(o.text)}${o.label===q.answer?" ✓":""}${sel===o.label?" (your answer)":""}</p>`).join("")}
+<div>${msSanitize(q.explanation)}</div>
+${(q.eImages||[]).map(u=>`<img class="qimg" src="${esc(u)}" loading="lazy" onclick="zoomImg(this.src)">`).join("")}</div></details>`}).join("")}</div>`}
+function msAdminHtml(){if(!(window.__cbqAdmin&&adminOK)||!MS_MAN)return"";
+const reps=Object.entries(S.msqbank.reports);
+return `<div class="card"><h2>🛠️ Admin · MSqbank</h2>
+<p class="mut small">Imported ${MS_MAN.total} questions · ${MS_MAN.unique} unique · ${MS_MAN.duplicates} duplicate entries kept with original test mapping · ${MS_MAN.tests} tests · ${MS_MAN.subjects.length} subject groups · missing explanations ${MS_MAN.missingExplanation} · answer-only explanations ${MS_MAN.minimalExplanation} · question images ${MS_MAN.questionImages} · explanation images ${MS_MAN.explanationImages}.</p>
+<p class="mut small">Validation: every question has 4 options and exactly 1 correct answer in source. Editing/deletion below are local overrides on this device (hosted bank is static on free hosting); re-run tools/convert_msqbank.py and push data to change the hosted bank for everyone. Future HTML imports: convert with the same tool, push new parts + manifest.</p>
+<p><b>Reports (${reps.length}):</b> ${reps.length?reps.map(([id,r])=>esc(r.topic)+": "+esc(r.why)).join(" · "):"none"}</p>
+<div class="row"><input id="msAdminQid" placeholder="Question ID (ms_…)" style="flex:1;min-width:200px">
+<button class="btn grey sm" onclick="msAdminEdit()">Edit explanation (local)</button>
+<button class="btn red sm" onclick="msAdminDelete()">Delete (local)</button>
+<button class="btn grey sm" onclick="S.msqbank.overrides={};S.msqbank.deleted={};msSave();toast('Local overrides cleared');vMsqbank()">Clear overrides</button></div></div>`}
+async function msAdminEdit(){const id=($("#msAdminQid")||{}).value.trim();if(!id)return toast("Enter question ID.");
+if(!await msEnsureAll())return;const q=MS_Q[id];if(!q)return toast("Question not found.");
+const v=prompt("Explanation (HTML allowed):",q.explanation||"");if(v===null)return;
+S.msqbank.overrides[id]={...(S.msqbank.overrides[id]||{}),explanation:v};msSave();toast("Saved local override ✓")}
+function msAdminDelete(){const id=($("#msAdminQid")||{}).value.trim();if(!id)return toast("Enter question ID.");
+if(!confirm("Hide this MSqbank question on this device?"))return;
+S.msqbank.deleted[id]=1;msSave();toast("Deleted locally ✓");vMsqbank()}
+
 /* ---------- Theme + init ---------- */
 function toggleTheme(){document.body.classList.toggle("dark");
 S.settings.theme=document.body.classList.contains("dark")?"dark":"light";save();
