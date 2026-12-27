@@ -170,13 +170,13 @@ async function clearDownloadedBank(){if(!confirm("Remove downloaded questions fr
 Q=[];S.settings.downloadedSubjects={};delete S.settings.bankVersion;save();
 await persistQuestions();toast("Downloaded bank cleared. Progress kept ✓");render()}
 /* ---------- Navigation ---------- */
-const NAV=[["home","🏠","Home"],["qbank","📚","QBank"],["custom","🧩","Custom Modules"],["bookmarks","🔖","Bookmarks"],
+const NAV=[["home","🏠","Home"],["live","🏆","Live Quiz"],["qbank","📚","QBank"],["custom","🧩","Custom Modules"],["bookmarks","🔖","Bookmarks"],
 ["incorrect","❌","Incorrect"],["revision","🔁","Revision"],["performance","📊","Performance"],["history","🕘","Test History"],["settings","⚙️","Settings"]];
 function renderNav(){$("#sideNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')">${n[1]} ${n[2]}</button>`).join("");
 $("#botNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')"><span class="ic">${n[1]}</span>${n[2].split(" ")[0]}</button>`).join("")}
-function go(v){view=v;att=null;render()}
+function go(v){if(lbUnsub){lbUnsub();lbUnsub=null}view=v;att=null;render()}
 function render(){renderNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bookmarks:vBookmarks,incorrect:vIncorrect,
-revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults};
+revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults,live:vLive,lobby:vLobby,quizAttempt:vQuizAttempt,quizResult:vQuizResult};
 (m[view]||vHome)();window.scrollTo(0,0)}
 let bankLoading=false,bankLoadError="";
 function emptyBank(){if(manifestLoading&&!MANIFEST)return `<div class="card empty"><div class="big">⏳</div><h2>Loading subject list…</h2><p class="mut">Only a tiny list downloads first — subjects download when you open them.</p></div>`;
@@ -205,6 +205,7 @@ $("#app").innerHTML=`<div class="card"><h1>Welcome to CqBANK 👋</h1>
 ${S.activeSession?`<p style="margin-top:14px"><button class="btn" onclick="resumeSession()">▶ Continue last module: ${esc(S.activeSession.name)}</button></p>`:
 last?`<p class="mut" style="margin-top:14px">Last module: <b>${esc(last.name)}</b> — ${last.correct}/${last.total} correct (${last.accuracy}%)</p>`:""}
 </div>
+<div id="liveBanner"></div>
 ${st.total?statCards(st):emptyBank()}
 <div class="grid g2" style="margin-top:16px">
 <div class="card"><h2>🎯 Daily goal</h2><p><b>${doneToday}</b> / ${goal} questions today</p>
@@ -221,7 +222,7 @@ return `<div class="row" style="justify-content:space-between"><span>${ICONS[s]}
 <button class="btn teal" onclick="quickRevision()">Start quick revision</button></div></div>
 <div class="card"><h2>🔎 Search QBank</h2><p class="mut small">Search covers downloaded subjects (${downloadedList().length}/19). ${downloadedList().length<19?`<button class="btn grey sm" onclick="downloadAllSubjects()">⬇️ Download all subjects (${fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)}) for full search</button>`:""}</p><div class="row"><input id="gq" placeholder="Keyword, disease, subject, topic, exam, question ID…" style="flex:1;min-width:200px" value="${esc(searchQ)}">
 <button class="btn" onclick="doSearch()">Search</button></div><div id="gres"></div></div>`;
-if(searchQ)doSearch(true)}
+if(searchQ)doSearch(true);loadQuizIndex().then(()=>{const b=$("#liveBanner");if(b&&view==="home"){b.innerHTML=quizBannerHtml();startCountdowns()}})}
 function doSearch(keep){searchQ=($("#gq")||{}).value||searchQ;const t=searchQ.trim().toLowerCase();const el=$("#gres");if(!el)return;
 if(!t){el.innerHTML="";return}
 const hits=pubQ().filter(q=>[q.text,q.subject,q.topic,q.subtopic,q.exam,q.id].join(" ").toLowerCase().includes(t)).slice(0,30);
@@ -654,6 +655,12 @@ ${fb?`<p><span class="pill ok">Connected ✓</span> <span id="fbUser" class="mut
 :`<p><span class="pill warn">Local mode</span> Add a Firebase config for login &amp; cross-device sync.
 Everything works locally without it; progress stays in this browser.</p>`}
 <p class="mut small">Free Spark plan is enough to start. Sync covers progress, bookmarks, notes, modules and history — not the question bank or images.</p></div>
+<div class="card"><h2>🏆 Live Quiz</h2>
+<label class="f">Leaderboard display name<input value="${esc(S.quiz.displayName||"")}" placeholder="Your name for leaderboards"
+onchange="S.quiz.displayName=this.value.trim();save();toast('Saved')"></label>
+<p><label><input type="checkbox" ${S.quiz.notify?"checked":""} onchange="S.quiz.notify=this.checked;save();toast('Saved')">
+ In-app quiz notifications (starting soon / live / results)</label></p>
+<p class="mut small">Notifications show inside the app only — no push notifications on the free plan.</p></div>
 <div class="card"><h2>💾 Backup</h2><div class="row">
 <button class="btn grey" onclick="download('cqbank-progress-backup.json',JSON.stringify(S,null,1))">Export progress backup</button>
 <label class="btn grey" style="display:inline-block">Import progress backup
@@ -706,7 +713,7 @@ $("#syncBadge").textContent=u?"☁️ "+u.email:"☁️ Firebase: signed out";
 if(u){try{const doc=await firebase.firestore().collection("cqbankUsers").doc(u.uid).get();
 if(doc.exists){mergeCloud(doc.data());localStorage.setItem(LS,JSON.stringify(S));render();
 toast("Synced from cloud ☁️");if(window.__cbqSync)window.__cbqSync()}}catch(e){console.warn(e)}}
-if(view==="settings")vSettings()});
+loadQuizConfig();if(view==="settings")vSettings();if(view==="live"||view==="lobby")render()});
 let syncT=null;window.__cbqSync=()=>{const u=firebase.auth().currentUser;if(!u)return;
 clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta}=S;
 firebase.firestore().collection("cqbankUsers").doc(u.uid)
@@ -720,6 +727,503 @@ else if(kind==="up")await firebase.auth().createUserWithEmailAndPassword(email,p
 else if(kind==="reset"){await firebase.auth().sendPasswordResetEmail(email);toast("Reset email sent.")}
 else await firebase.auth().signOut();if(kind!=="reset")toast("Done ✓")}
 catch(e){toast(e.message)}}
+/* ---------- Live Quiz (CqBANK) ----------
+   Pre-generated packs hosted as JSON (data/quizzes/, see tools/generate_quizzes.py).
+   Daily 20Q 20:00 IST · Subject 20Q 18:00 IST rotating · Weekly 100Q Sun 20:00 IST.
+   Scoring is client-side (free Spark plan has no Cloud Functions): answers are
+   never shown in the UI before the quiz ends, but a technical user could inspect
+   the pack file — see README. Leaderboard/results live in Firestore quizResults. */
+const QUIZ_INDEX_URL="https://mbbsnotes.github.io/cqbank/data/quizzes/index.json";
+let QUIZ_INDEX=null,quizIndexErr="",quizCfg={autoEnabled:true,cancelled:[],overrides:{}};
+let lobbyMeta=null,LQ=null,lbUnsub=null,lbRows={},cdInt=null,quizTab="all";
+S.quiz=S.quiz||{};S.quiz.results=S.quiz.results||{};S.quiz.active=S.quiz.active||null;
+if(S.quiz.notify===undefined)S.quiz.notify=true;
+S.quiz.displayName=S.quiz.displayName||"";
+const fsDb=()=>{try{return window.firebase&&firebase.apps&&firebase.apps.length?firebase.firestore():null}catch(e){return null}};
+const fbUser=()=>{try{return window.firebase&&firebase.apps&&firebase.apps.length?firebase.auth().currentUser:null}catch(e){return null}};
+const myName=()=>S.quiz.displayName||(window.__cbqUser?window.__cbqUser.split("@")[0]:"Student");
+function fmtIST(iso){try{return new Date(iso).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",
+weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true})+" IST"}catch(e){return iso}}
+function cdText(ms){if(ms<=0)return"now";const s=Math.floor(ms/1000),d=Math.floor(s/86400),
+h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),ss=s%60;
+return d?d+"d "+h+"h":h?h+"h "+m+"m":m?m+"m "+ss+"s":ss+"s"}
+function applyQuizCfg(list){return list.map(m=>{const o=(quizCfg.overrides||{})[m.quizId]||{};
+const x={...m,...o};if(o.durationMin)x.endAt=new Date(Date.parse(x.startAt)+o.durationMin*60000).toISOString();
+x.cancelled=(quizCfg.cancelled||[]).includes(m.quizId);return x})}
+function quizState(m){if(m.cancelled)return"cancelled";const now=Date.now();
+if(now<Date.parse(m.startAt))return"upcoming";
+if(now<Date.parse(m.endAt))return"live";return"ended"}
+function allQuizzes(){return QUIZ_INDEX?applyQuizCfg(QUIZ_INDEX.quizzes):[]}
+async function loadQuizIndex(){if(QUIZ_INDEX)return QUIZ_INDEX;
+try{const r=await fetch(QUIZ_INDEX_URL,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);
+QUIZ_INDEX=await r.json();quizIndexErr=""}catch(e){quizIndexErr="Live Quiz schedule could not load. Check connection and retry."}
+loadQuizConfig();return QUIZ_INDEX}
+async function loadQuizConfig(){const db=fsDb();if(!db)return;
+try{const d=await db.collection("quizConfig").doc("main").get();
+if(d.exists){quizCfg={autoEnabled:true,cancelled:[],overrides:{},...d.data()};
+if(view==="live"||view==="home")render()}}catch(e){/* rules may not be published yet; defaults apply */}}
+async function saveQuizConfig(){const db=fsDb();if(!db)return toast("Firebase not connected.");
+try{await db.collection("quizConfig").doc("main").set(quizCfg);toast("Quiz settings saved ✓")}
+catch(e){toast("Could not save — Firestore rules for quizConfig may not be published yet.")}}
+function nextQuiz(){const now=Date.now();
+return allQuizzes().filter(m=>!m.cancelled&&Date.parse(m.endAt)>now)
+.sort((a,b)=>Date.parse(a.startAt)-Date.parse(b.startAt))[0]||null}
+function quizBannerHtml(){const m=nextQuiz();if(!m)return"";
+const st=quizState(m);
+return `<div class="card livebanner"><div class="row" style="justify-content:space-between">
+<span><span class="pill ${st==="live"?"err":"ok"}">${st==="live"?"🔴 LIVE NOW":"🏆 LIVE QUIZ"}</span>
+<h2 style="margin:8px 0 2px">${esc(m.title)} — ${esc(m.subject)}</h2>
+<p class="mut" style="margin:2px 0">${m.count} Questions · ${m.durationMin} Minutes · +${m.posMarks} / −${m.negMarks}<br>
+${st==="live"?"Ends in <b data-cd=\""+m.endAt+"\">"+cdText(Date.parse(m.endAt)-Date.now())+"</b>"
+:"Starts "+fmtIST(m.startAt)+" · in <b data-cd=\""+m.startAt+"\">"+cdText(Date.parse(m.startAt)-Date.now())+"</b>"}</p></span>
+<button class="btn teal" onclick="openLobby('${m.quizId}')">${st==="live"?"Join Live Quiz":"View Lobby"}</button></div></div>`}
+function startCountdowns(){clearInterval(cdInt);
+cdInt=setInterval(()=>{let crossed=false;
+document.querySelectorAll("[data-cd]").forEach(el=>{const t=Date.parse(el.dataset.cd)-Date.now();
+el.textContent=cdText(t);if(t<=0&&t>-2000)crossed=true});
+if(crossed&&(view==="live"||view==="lobby"||view==="home"))render()},1000)}
+function quizCard(m){const st=quizState(m),mine=S.quiz.results[m.quizId];
+const badge=m.cancelled?'<span class="pill err">Cancelled</span>'
+:st==="live"?'<span class="pill err">🔴 LIVE</span>'
+:st==="upcoming"?'<span class="pill ok">Upcoming</span>':'<span class="pill">Ended</span>';
+return `<div class="card" style="margin:0"><div class="row" style="justify-content:space-between">
+<b>${m.type==="weekly"?"🏆":m.type==="daily"?"📅":"📘"} ${esc(m.title)}</b>${badge}</div>
+<p class="mut small">${esc(m.subject)} · ${m.count}Q · ${m.durationMin} min · ${m.totalMarks||m.count*m.posMarks} marks · +${m.posMarks}/−${m.negMarks}<br>
+${fmtIST(m.startAt)}${st==="upcoming"?` · starts in <b data-cd="${m.startAt}">${cdText(Date.parse(m.startAt)-Date.now())}</b>`:""}
+${st==="live"?` · ends in <b data-cd="${m.endAt}">${cdText(Date.parse(m.endAt)-Date.now())}</b>`:""}
+${mine?`<br>✅ Your score: <b>${mine.score}/${mine.maxScore}</b> · ${mine.accuracy}% accuracy`:""}</p>
+<div class="row"><button class="btn sm" onclick="openLobby('${m.quizId}')">${st==="live"?"Join":"Lobby"}</button>
+<button class="btn grey sm" onclick="showLeaderboard('${m.quizId}')">Leaderboard</button>
+${mine?`<button class="btn grey sm" onclick="viewQuizResult('${m.quizId}')">My Result</button>`:""}
+${st==="ended"&&!mine?`<button class="btn grey sm" onclick="reviewEndedQuiz('${m.quizId}')">Review Qs</button>`:""}
+</div></div>`}
+function quizNotifs(){if(!S.quiz.notify)return[];const out=[],now=Date.now();
+allQuizzes().forEach(m=>{if(m.cancelled)return;const st=quizState(m),t=Date.parse(m.startAt)-now;
+if(st==="live")out.push("🔴 "+m.title+" ("+m.subject+") is LIVE now — ends in "+cdText(Date.parse(m.endAt)-now));
+else if(t>0&&t<=15*60000)out.push("⏰ "+m.title+" starts in "+cdText(t));
+else if(t>0&&t<=3600000)out.push("📣 "+m.title+" starts in "+cdText(t)+" ("+fmtIST(m.startAt)+")");
+else if(m.type==="weekly"&&t>0&&t<=48*3600000)out.push("🏆 Weekly Mega Quiz "+fmtIST(m.startAt)+" — 100Q, all 19 subjects")});
+Object.values(S.quiz.results).forEach(r=>{if(r&&r.quizId)out.push("🏁 Result available: "+r.title+" — "+r.score+"/"+r.maxScore+" marks")});
+return[...new Set(out)].slice(0,6)}
+async function vLive(){$("#app").innerHTML=`<h1>🏆 Live Quiz</h1><div class="card empty"><div class="big">⏳</div><p class="mut">Loading schedule…</p></div>`;
+await loadQuizIndex();if(view!=="live")return;
+if(!QUIZ_INDEX){$("#app").innerHTML=`<h1>🏆 Live Quiz</h1><div class="card empty"><div class="big">📥</div>
+<p class="mut">${esc(quizIndexErr)}</p><button class="btn teal" onclick="QUIZ_INDEX=null;vLive()">Retry</button></div>`;return}
+const all=allQuizzes(),now=Date.now();
+const live=all.filter(m=>quizState(m)==="live");
+const upcoming=all.filter(m=>quizState(m)==="upcoming").sort((a,b)=>Date.parse(a.startAt)-Date.parse(b.startAt));
+const past=all.filter(m=>quizState(m)==="ended").sort((a,b)=>Date.parse(b.startAt)-Date.parse(a.startAt));
+const myRes=Object.values(S.quiz.results).sort((a,b)=>(b.submittedAt||0)-(a.submittedAt||0));
+const notifs=quizNotifs();
+const sec=(title,list,empty)=>`<div class="card"><h2>${title}</h2>${list.length?
+`<div class="grid g2">${list.map(quizCard).join("")}</div>`:`<p class="mut">${empty}</p>`}</div>`;
+$("#app").innerHTML=`<h1>🏆 Live Quiz</h1>
+<p class="mut">Subject Quiz daily 6:00 PM IST · Daily Medical Quiz 8:00 PM IST · Weekly Mega Quiz Sunday 8:00 PM IST.
+Login required for scored attempt &amp; leaderboard. One scored attempt per quiz.</p>
+${quizCfg.autoEnabled===false?'<div class="card"><span class="pill warn">Automatic quizzes are paused by admin</span></div>':""}
+${notifs.length?`<div class="card"><h2>🔔 Notifications</h2>${notifs.map(n=>`<p>${esc(n)}</p>`).join("")}
+<p class="mut small">In-app notifications only (no push). Toggle in Settings.</p></div>`:""}
+<div class="row" style="margin-bottom:14px">${[["all","All"],["daily","Daily"],["weekly","Weekly"],["subject","Subject"],["mine","My Results"]]
+.map(t=>`<span class="chip ${quizTab===t[0]?"on":""}" onclick="quizTab='${t[0]}';vLive()">${t[1]}</span>`).join("")}
+<span class="chip" onclick="joinPrivatePrompt()">🔑 Join private quiz (code)</span></div>
+${quizTab==="mine"?`<div class="card"><h2>📋 My Quiz Results</h2>${myRes.length?myRes.map(r=>
+`<p class="row" style="justify-content:space-between"><span><b>${esc(r.title)}</b> <span class="mut small">${esc(r.subject||"")} · ${new Date(r.submittedAt).toLocaleString("en-IN")}</span></span>
+<span><b>${r.score}/${r.maxScore}</b> · ${r.accuracy}% <button class="btn grey sm" onclick="viewQuizResult('${r.quizId}')">Result</button>
+<button class="btn grey sm" onclick="showLeaderboard('${r.quizId}')">Leaderboard</button></span></p>`).join("")
+:'<p class="mut">No live quiz attempted yet.</p>'}</div>`
+:`
+${sec("🔴 Live Now",live.filter(m=>quizTab==="all"||m.type===quizTab),"No quiz is live right now.")}
+${sec("⏳ Upcoming Quizzes",upcoming.filter(m=>quizTab==="all"||m.type===quizTab).slice(0,12),"No upcoming quizzes scheduled.")}
+${quizTab==="all"?sec("📅 Daily Medical Quiz",upcoming.filter(m=>m.type==="daily").slice(0,3),""):''}
+${quizTab==="all"?sec("🏆 Weekly Mega Quiz",upcoming.filter(m=>m.type==="weekly").slice(0,2),""):''}
+${sec("🕘 Previous Quizzes",past.filter(m=>quizTab==="all"||m.type===quizTab).slice(0,10),"No completed quizzes yet.")}
+<div class="card"><h2>🥇 Global Leaderboard</h2><p class="mut small">Pick a quiz to see rankings. Your rank is highlighted.</p>
+<div class="row"><select id="lbSel">${[...live,...past.slice(0,10),...upcoming.slice(0,5)]
+.map(m=>`<option value="${m.quizId}">${esc(m.title)} · ${esc(m.subject)} · ${fmtIST(m.startAt)}</option>`).join("")}</select>
+<button class="btn sm" onclick="showLeaderboard($('#lbSel').value)">Show</button></div>
+<div id="lbBox" style="margin-top:12px"></div></div>
+<div class="card"><h2>🎖️ My Ranking</h2><div id="myRank">${myRes.length?
+myRes.slice(0,5).map(r=>`<p>${esc(r.title)}: <b>${r.score}/${r.maxScore}</b> — <button class="btn grey sm" onclick="showLeaderboard('${r.quizId}')">Check rank</button></p>`).join("")
+:'<p class="mut">Attempt a live quiz to get ranked.</p>'}</div></div>`}`;
+startCountdowns()}
+function openLobby(quizId){const m=allQuizzes().find(x=>x.quizId===quizId);
+if(m){lobbyMeta=m;view="lobby";render()}else toast("Quiz not found.")}
+async function participantCount(quizId){const db=fsDb();if(!db)return null;
+try{const [a,b]=await Promise.all([db.collection("quizRegistrations").where("quizId","==",quizId).get(),
+db.collection("quizResults").where("quizId","==",quizId).get()]);
+const uids=new Set();a.forEach(d=>uids.add(d.data().uid));b.forEach(d=>uids.add(d.data().uid));
+return uids.size}catch(e){return null}}
+function vLobby(){const m=lobbyMeta;if(!m)return go("live");
+const st=quizState(m),mine=S.quiz.results[m.quizId],u=fbUser();
+$("#app").innerHTML=`<button class="btn grey sm" onclick="go('live')">← Live Quiz</button>
+<div class="card livebanner" style="margin-top:12px">
+<span class="pill ${st==="live"?"err":"ok"}">${st==="live"?"🔴 LIVE":st==="upcoming"?"⏳ UPCOMING":st==="cancelled"?"Cancelled":"Ended"}</span>
+<h1>${esc(m.title)}</h1><p class="mut">${esc(m.description||"")}</p>
+<table>
+<tr><td>Subject</td><td><b>${esc(m.subject)}</b></td></tr>
+<tr><td>Questions</td><td><b>${m.count}</b></td></tr>
+<tr><td>Duration</td><td><b>${m.durationMin} minutes</b></td></tr>
+<tr><td>Total marks</td><td><b>${m.totalMarks||m.count*m.posMarks}</b> (+${m.posMarks} correct / −${m.negMarks} incorrect / 0 unattempted)</td></tr>
+<tr><td>Starts</td><td><b>${fmtIST(m.startAt)}</b></td></tr>
+<tr><td>Ends</td><td><b>${fmtIST(m.endAt)}</b> (same deadline for everyone; late joiners get remaining time only)</td></tr>
+<tr><td>Participants</td><td><b id="pcount">…</b></td></tr></table>
+${st==="upcoming"?`<p class="stat" style="text-align:center">Starts in <span data-cd="${m.startAt}">${cdText(Date.parse(m.startAt)-Date.now())}</span></p>`:""}
+${st==="live"?`<p class="stat" style="text-align:center">Ends in <span data-cd="${m.endAt}">${cdText(Date.parse(m.endAt)-Date.now())}</span></p>`:""}
+<div class="row" style="justify-content:center;margin-top:10px">
+${mine?`<button class="btn" onclick="viewQuizResult('${m.quizId}')">✅ View My Result (${mine.score}/${mine.maxScore})</button>`
+:st==="live"?(u?`<button class="btn teal" onclick="joinQuiz()">▶ Join Quiz</button>`
+:`<button class="btn teal" onclick="go('settings')">Login to Join (scored)</button>`)
+:st==="upcoming"?`<button class="btn" disabled>Join opens at start time</button>`
+:st==="ended"?`<button class="btn grey" onclick="reviewEndedQuiz('${m.quizId}')">Review Questions &amp; Explanations</button>`:""}
+<button class="btn grey" onclick="showLeaderboard('${m.quizId}')">🥇 Leaderboard</button></div>
+<p class="mut small" style="text-align:center">One scored attempt per student. Answers &amp; explanations unlock after the quiz ends.</p>
+<div id="lbBox"></div></div>`;
+participantCount(m.quizId).then(n=>{const el=$("#pcount");
+if(el)el.textContent=n===null?"— (login/rules pending)":n});
+startCountdowns()}
+async function fetchPack(m){if(m.refs){ /* private quiz: resolve refs via subject download */
+const subs=[...new Set(m.refs.map(r=>r.subject))];
+if(!await ensureSubjects(subs,"Downloading quiz subjects"))throw new Error("Subject download failed");
+const qs=m.refs.map(r=>qById(r.id)).filter(Boolean);
+if(qs.length<m.refs.length)toast((m.refs.length-qs.length)+" question(s) could not be loaded.");
+return{...m,questions:qs}}
+const r=await fetch(m.packUrl);if(!r.ok)throw new Error("Pack HTTP "+r.status);
+return r.json()}
+async function joinQuiz(){const m=lobbyMeta,u=fbUser();
+if(!m)return;if(!u){toast("Login required for scored attempt.");return go("settings")}
+if(quizState(m)!=="live")return toast("Quiz is not live.");
+if(quizCfg.autoEnabled===false&&!m.privateCode)return toast("Automatic quizzes are paused by admin.");
+if(S.quiz.results[m.quizId])return viewQuizResult(m.quizId);
+const db=fsDb();
+try{if(db){const done=await db.collection("quizResults").doc(m.quizId+"_"+u.uid).get();
+if(done.exists){toast("You already submitted this quiz — one scored attempt only.");
+return showLeaderboard(m.quizId)}
+if(m.limit){const n=await participantCount(m.quizId);
+const reg=await db.collection("quizRegistrations").doc(m.quizId+"_"+u.uid).get();
+if(!reg.exists&&n!==null&&n>=m.limit)return toast("Participant limit reached ("+m.limit+").")}
+await db.collection("quizRegistrations").doc(m.quizId+"_"+u.uid)
+.set({quizId:m.quizId,uid:u.uid,displayName:myName(),joinedAt:Date.now()},{merge:true})}}
+catch(e){console.warn(e)}
+let pack;try{loadOverlay("Loading quiz","Fetching questions…",40);pack=await fetchPack(m);hideLoadOverlay()}
+catch(e){hideLoadOverlay();return toast("Could not load quiz: "+e.message)}
+const saved=S.quiz.active&&S.quiz.active.quizId===m.quizId?S.quiz.active:null;
+LQ={meta:m,questions:pack.questions,idx:saved?Math.min(saved.idx||0,pack.questions.length-1):0,
+answers:saved?saved.answers||{}:{},marked:saved?saved.marked||{}:{},visited:{},
+joinedAt:saved?saved.joinedAt||Date.now():Date.now()};
+LQ.visited[LQ.questions[LQ.idx].id]=true;
+persistQuizActive();view="quizAttempt";render()}
+function persistQuizActive(){if(!LQ)return;
+S.quiz.active={quizId:LQ.meta.quizId,answers:LQ.answers,marked:LQ.marked,idx:LQ.idx,joinedAt:LQ.joinedAt};save()}
+let quizTimerInt=null;
+function vQuizAttempt(){if(!LQ)return go("live");const m=LQ.meta;
+if(Date.now()>=Date.parse(m.endAt))return finishQuiz(true);
+const q=LQ.questions[LQ.idx],chosen=LQ.answers[q.id];
+const attempted=Object.keys(LQ.answers).length;
+$("#app").innerHTML=`<div class="quizbar"><b>🔴 ${esc(m.title)}</b>
+<span class="pill">${esc(m.subject)}</span><span class="sp"></span>
+<span>Attempted <b>${attempted}</b> · Remaining <b>${LQ.questions.length-attempted}</b></span>
+<b id="qtimer">⏱ --:--</b></div>
+<div class="att"><div class="card">
+<div class="row" style="justify-content:space-between"><span><b>Q${LQ.idx+1} / ${LQ.questions.length}</b>
+<span class="pill">${esc(q.subject)}</span>${q.topic?`<span class="pill">${esc(q.topic)}</span>`:""}</span>
+<button class="btn grey sm" onclick="lqMark()">${LQ.marked[q.id]?"🟣 Marked":"Mark for review"}</button></div>
+<p style="font-size:17px;line-height:1.6;white-space:pre-wrap">${esc(q.text)}</p>
+${(q.images||[]).map(src=>`<p><img class="qimg" src="${esc(src)}" alt="Question image" loading="lazy" onclick="zoomImg(this.src)"></p>`).join("")}
+<div>${q.options.map((o,i)=>`<button class="opt ${chosen===i?"sel":""}" onclick="lqChoose(${i})"><b>${"ABCDE"[i]}.</b> ${esc(o)}</button>`).join("")}</div>
+<div class="row" style="margin-top:10px">
+<button class="btn grey" ${LQ.idx===0?"disabled":""} onclick="lqNav(-1)">← Previous</button>
+<button class="btn grey" onclick="lqClear()">Clear response</button>
+<button class="btn grey" ${LQ.idx>=LQ.questions.length-1?"disabled":""} onclick="lqNav(1)">Next →</button>
+<span class="sp"></span>
+<button class="btn red" onclick="lqSubmit()">Submit Quiz</button></div>
+<p class="mut small">Answers auto-save on this device. Correct answers unlock after ${fmtIST(m.endAt)}.</p></div>
+<details class="card" open><summary>Question palette (${attempted}/${LQ.questions.length} attempted)</summary>
+<div class="pal" style="margin-top:10px">${LQ.questions.map((x,i)=>{let cls="";
+if(LQ.marked[x.id])cls="rev";else if(LQ.answers[x.id]!==undefined)cls="ok";
+else if(LQ.visited[x.id])cls="vis";if(i===LQ.idx)cls+=" cur";
+return `<button class="${cls}" onclick="lqJump(${i})">${i+1}</button>`}).join("")}</div>
+<p class="mut small">⬜ Not visited · 🟦 Visited · 🟩 Answered · 🟪 Marked for review</p></details></div>`;
+clearInterval(quizTimerInt);
+const tick=()=>{const el=$("#qtimer");if(!el||!LQ)return clearInterval(quizTimerInt);
+const left=Date.parse(m.endAt)-Date.now();
+if(left<=0){clearInterval(quizTimerInt);toast("Time up — auto-submitting.");finishQuiz(true);return}
+el.textContent="⏱ "+Math.floor(left/60000)+":"+String(Math.floor(left/1000)%60).padStart(2,"0")};
+tick();quizTimerInt=setInterval(tick,500)}
+function lqChoose(i){LQ.answers[LQ.questions[LQ.idx].id]=i;persistQuizActive();vQuizAttempt()}
+function lqClear(){delete LQ.answers[LQ.questions[LQ.idx].id];persistQuizActive();vQuizAttempt()}
+function lqMark(){const id=LQ.questions[LQ.idx].id;LQ.marked[id]=!LQ.marked[id];persistQuizActive();vQuizAttempt()}
+function lqNav(d){LQ.idx=Math.min(LQ.questions.length-1,Math.max(0,LQ.idx+d));
+LQ.visited[LQ.questions[LQ.idx].id]=true;persistQuizActive();vQuizAttempt()}
+function lqJump(i){LQ.idx=i;LQ.visited[LQ.questions[i].id]=true;persistQuizActive();vQuizAttempt()}
+function lqSubmit(){const a=Object.keys(LQ.answers).length,t=LQ.questions.length;
+if(confirm(`Submit quiz? Attempted ${a}/${t}. One scored attempt only — this cannot be changed.`))finishQuiz(false)}
+function computeQuizScore(questions,answers,pos,neg){let cor=0,inc=0;
+questions.forEach(q=>{if(answers[q.id]===undefined)return;
+answers[q.id]===q.answer?cor++:inc++});
+return{correct:cor,incorrect:inc,unattempted:questions.length-cor-inc,
+score:cor*pos-inc*neg,maxScore:questions.length*pos,
+accuracy:questions.length?Math.round(cor/questions.length*100):0}}
+async function finishQuiz(auto){if(!LQ)return;clearInterval(quizTimerInt);
+const m=LQ.meta,qs=LQ.questions;
+const sc=computeQuizScore(qs,LQ.answers,m.posMarks,m.negMarks);
+const bySubj={},byTopic={};
+qs.forEach(q=>{[["subject",bySubj],["topic",byTopic]].forEach(([k,map])=>{
+const key=q[k]||"General";map[key]=map[key]||{t:0,c:0};map[key].t++;
+if(LQ.answers[q.id]===q.answer)map[key].c++})});
+const result={quizId:m.quizId,title:m.title,subject:m.subject,type:m.type,
+...sc,total:qs.length,posMarks:m.posMarks,negMarks:m.negMarks,
+timeTakenSec:Math.max(0,Math.round((Math.min(Date.now(),Date.parse(m.endAt))-LQ.joinedAt)/1000)),
+submittedAt:Date.now(),autoSubmitted:!!auto,answers:{...LQ.answers},
+ids:qs.map(q=>q.id),qSubjects:Object.fromEntries(qs.map(q=>[q.id,q.subject])),
+subjectBreakdown:bySubj,topicBreakdown:byTopic,synced:false};
+S.quiz.results[m.quizId]=result;S.quiz.active=null;
+/* integrate with QBank: questions into bank, progress/incorrect/daily recorded once */
+const fresh=qs.filter(q=>!qById(q.id)).map(q=>({...q,published:true}));
+if(fresh.length){Q.push(...fresh);persistQuestions(fresh)}
+qs.forEach(q=>{if(LQ.answers[q.id]!==undefined)recordAnswer(q,LQ.answers[q.id]===q.answer)});
+save();const doneMeta=m;LQ=null;
+await syncQuizResult(result);
+lobbyMeta=doneMeta;viewQuizResult(m.quizId);
+toast(auto?"⏰ Auto-submitted. Result ready!":"✅ Submitted. Result ready!")}
+async function syncQuizResult(r){const db=fsDb(),u=fbUser();if(!db||!u)return false;
+try{await db.collection("quizResults").doc(r.quizId+"_"+u.uid).set({
+uid:u.uid,displayName:myName(),quizId:r.quizId,title:r.title,subject:r.subject,
+score:r.score,maxScore:r.maxScore,correct:r.correct,incorrect:r.incorrect,
+unattempted:r.unattempted,accuracy:r.accuracy,timeTakenSec:r.timeTakenSec,
+submittedAt:r.submittedAt,subjectBreakdown:r.subjectBreakdown});
+r.synced=true;save();return true}catch(e){console.warn(e);return false}}
+function viewQuizResult(quizId){const r=S.quiz.results[quizId];
+if(!r)return toast("No result for this quiz yet.");
+const m=allQuizzes().find(x=>x.quizId===quizId)||lobbyMeta||{quizId,title:r.title,subject:r.subject,endAt:new Date(0).toISOString()};
+lobbyMeta=m;view="quizResult";render()}
+function vQuizResult(){const m=lobbyMeta;const r=m&&S.quiz.results[m.quizId];
+if(!r)return go("live");
+const ended=Date.now()>=Date.parse(m.endAt);
+const subj=Object.entries(r.subjectBreakdown||{}).map(([k,v])=>({k,...v,acc:v.t?Math.round(v.c/v.t*100):0}));
+const topic=Object.entries(r.topicBreakdown||{}).map(([k,v])=>({k,...v,acc:v.t?Math.round(v.c/v.t*100):0}))
+.sort((a,b)=>a.acc-b.acc);
+$("#app").innerHTML=`<button class="btn grey sm" onclick="go('live')">← Live Quiz</button>
+<h1 style="margin-top:10px">🏁 ${esc(r.title)} — Result</h1>
+<div class="card"><div class="row" style="gap:26px">${donut(r.correct,r.incorrect,r.unattempted)}
+<div><p class="stat">${r.score} / ${r.maxScore} marks</p>
+<p>✅ Correct <b>${r.correct}</b> · ❌ Incorrect <b>${r.incorrect}</b> · ⬜ Unattempted <b>${r.unattempted}</b><br>
+🎯 Accuracy <b>${r.accuracy}%</b> · ⏱ Time <b>${Math.floor(r.timeTakenSec/60)}m ${r.timeTakenSec%60}s</b>
+${r.autoSubmitted?" · auto-submitted":""}<br>
+<span id="myRankLine" class="mut">Rank: loading leaderboard…</span><br>
+${r.synced?'<span class="pill ok">Leaderboard synced ✓</span>'
+:'<span class="pill warn">Not synced to leaderboard yet</span> <button class="btn grey sm" onclick="syncQuizResult(S.quiz.results[\''+r.quizId+'\']).then(ok=>{toast(ok?\'Synced ✓\':\'Sync failed — rules may not be published yet\');vQuizResult()})">Retry sync</button>'}</p></div></div>
+<div class="row">
+${ended?`<button class="btn" onclick="quizReview('${r.quizId}','all')">Review Questions</button>
+<button class="btn grey" onclick="quizReview('${r.quizId}','incorrect')">Review Incorrect</button>
+<button class="btn grey" onclick="bookmarkQuizIncorrect('${r.quizId}')">🔖 Bookmark Incorrect</button>
+<button class="btn teal" onclick="moduleFromQuizIncorrect('${r.quizId}')">🧩 Custom Module from Incorrect</button>`
+:`<span class="pill warn">Explanations unlock after quiz ends (${fmtIST(m.endAt)})</span>`}
+<button class="btn grey" onclick="showLeaderboard('${r.quizId}')">🥇 Leaderboard</button>
+<button class="btn ghost" onclick="downloadQuizResult('${r.quizId}')">⬇️ Download Result</button></div>
+<div id="lbBox" style="margin-top:12px"></div></div>
+<div class="grid g2"><div class="card"><h2>Subject-wise performance</h2>
+${subj.map(s=>`<p class="row" style="justify-content:space-between"><span>${esc(s.k)}</span><b>${s.c}/${s.t} · ${s.acc}%</b></p>
+<div class="bar"><i style="width:${s.acc}%"></i></div>`).join("")||'<p class="mut">—</p>'}</div>
+<div class="card"><h2>Topic-wise · weak topics</h2>
+<p>📌 <b>Weak:</b> ${topic.filter(t=>t.acc<50).map(t=>esc(t.k)).join(", ")||"None 🎉"}</p>
+${topic.map(t=>`<p class="row" style="justify-content:space-between"><span>${esc(t.k)}</span><span>${t.c}/${t.t} · ${t.acc}%</span></p>`).join("")}</div></div>
+<div id="reviewBox"></div>`;
+showLeaderboard(r.quizId,true)}
+async function ensureQuizQuestions(quizId){const r=S.quiz.results[quizId];
+const m=allQuizzes().find(x=>x.quizId===quizId)||lobbyMeta;
+if(r&&r.ids.every(id=>qById(id)))return r.ids.map(qById);
+if(!m)return[];
+const pack=await fetchPack(m);
+const fresh=pack.questions.filter(q=>!qById(q.id)).map(q=>({...q,published:true}));
+if(fresh.length){Q.push(...fresh);persistQuestions(fresh)}
+return pack.questions}
+async function quizReview(quizId,kind){const r=S.quiz.results[quizId];if(!r)return;
+let qs;try{qs=await ensureQuizQuestions(quizId)}catch(e){return toast("Could not load questions: "+e.message)}
+const list=qs.filter(q=>kind==="all"||(kind==="incorrect"&&r.answers[q.id]!==undefined&&r.answers[q.id]!==q.answer));
+$("#reviewBox").innerHTML=`<div class="card"><h2>Review (${list.length})</h2>`+(list.length?list.map(q=>
+`<details><summary><span class="pill">${esc(q.subject)}</span> ${esc(q.text.slice(0,130))}…</summary>
+<p style="white-space:pre-wrap">${esc(q.text)}</p>
+${(q.images||[]).map(src=>`<p><img class="qimg" src="${esc(src)}" loading="lazy" onclick="zoomImg(this.src)"></p>`).join("")}
+<p>${q.options.map((o,i)=>`<span class="${i===q.answer?"pill ok":r.answers[q.id]===i?"pill err":"pill"}">${"ABCDE"[i]}. ${esc(o)}</span>`).join("<br>")}</p>
+<p style="white-space:pre-wrap">${esc(q.explanation||"No explanation in source.")}</p>
+${(q.expImages||[]).map(src=>`<p><img class="qimg" src="${esc(src)}" loading="lazy" onclick="zoomImg(this.src)"></p>`).join("")}
+<p><button class="btn grey sm" onclick="toggleBookmark('${q.id}')">${S.bookmarks[q.id]?"🔖 Bookmarked":"☆ Bookmark"}</button></p>
+</details>`).join(""):'<p class="mut">Nothing here. 🎉</p>')+"</div>";
+$("#reviewBox").scrollIntoView({behavior:"smooth"})}
+async function reviewEndedQuiz(quizId){const m=allQuizzes().find(x=>x.quizId===quizId);
+if(!m)return;if(Date.now()<Date.parse(m.endAt))return toast("Review unlocks after the quiz ends.");
+lobbyMeta=m;view="lobby";render();
+let qs;try{qs=await ensureQuizQuestions(quizId)}catch(e){return toast(e.message)}
+const box=document.createElement("div");box.id="reviewBox";$("#app").appendChild(box);
+const r=S.quiz.results[quizId];
+box.innerHTML=`<div class="card"><h2>Questions &amp; explanations (${qs.length})</h2>`+qs.map(q=>
+`<details><summary><span class="pill">${esc(q.subject)}</span> ${esc(q.text.slice(0,130))}…</summary>
+<p style="white-space:pre-wrap">${esc(q.text)}</p>
+<p>${q.options.map((o,i)=>`<span class="${i===q.answer?"pill ok":"pill"}">${"ABCDE"[i]}. ${esc(o)}</span>`).join("<br>")}</p>
+<p style="white-space:pre-wrap">${esc(q.explanation||"No explanation in source.")}</p></details>`).join("")+"</div>";
+box.scrollIntoView({behavior:"smooth"})}
+function quizIncorrectIds(r){return r.ids.filter(id=>{const q=qById(id);
+return r.answers[id]!==undefined&&(!q||r.answers[id]!==q.answer)})}
+async function bookmarkQuizIncorrect(quizId){const r=S.quiz.results[quizId];
+await ensureQuizQuestions(quizId);const ids=quizIncorrectIds(r);
+ids.forEach(id=>{if(!S.bookmarks[id])S.bookmarks[id]={folders:["My Mistakes"],note:"",
+at:Date.now(),subject:(qById(id)||{}).subject||r.qSubjects[id]||""}});
+save();toast(ids.length+" incorrect question(s) bookmarked 🔖")}
+async function moduleFromQuizIncorrect(quizId){const r=S.quiz.results[quizId];
+await ensureQuizQuestions(quizId);const ids=quizIncorrectIds(r);
+if(!ids.length)return toast("No incorrect questions — perfect score! 🎉");
+const mod={id:uid(),name:"Live Quiz Revision: "+r.title,ids,
+subjects:[...new Set(ids.map(id=>(qById(id)||{}).subject).filter(Boolean))],
+mode:"practice",timer:false,duration:30,neg:0.25,shuffle:false,shuffleOpts:false,
+createdAt:Date.now(),done:false};
+S.modules.push(mod);save();toast("Custom module created 🧩");startSaved(mod.id)}
+function downloadQuizResult(quizId){const r=S.quiz.results[quizId];if(!r)return;
+const lines=[`CqBANK Live Quiz Result`,`${r.title} (${r.subject})`,
+`Score: ${r.score}/${r.maxScore}  Accuracy: ${r.accuracy}%`,
+`Correct: ${r.correct}  Incorrect: ${r.incorrect}  Unattempted: ${r.unattempted}`,
+`Time: ${Math.floor(r.timeTakenSec/60)}m ${r.timeTakenSec%60}s`,
+`Submitted: ${new Date(r.submittedAt).toLocaleString("en-IN")}`,"",
+"Subject-wise:",...Object.entries(r.subjectBreakdown||{}).map(([k,v])=>`${k}: ${v.c}/${v.t}`)];
+const a=document.createElement("a");
+a.href=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/plain"}));
+a.download="cqbank-"+quizId+"-result.txt";a.click();
+setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function sortLeaderboard(rows){return rows.slice().sort((a,b)=>
+b.score-a.score||b.accuracy-a.accuracy||a.timeTakenSec-b.timeTakenSec||a.submittedAt-b.submittedAt)}
+function leaderboardHtml(quizId,rows){const u=fbUser();
+if(!rows.length)return`<p class="mut">No submissions yet. Be the first on the leaderboard!</p>`;
+const medal=i=>i===0?"🥇":i===1?"🥈":i===2?"🥉":(i+1);
+return `<table><tr><th>Rank</th><th>Student</th><th>Score</th><th>Accuracy</th><th>✅/❌</th><th>Time</th></tr>
+${rows.map((r,i)=>`<tr class="${u&&r.uid===u.uid?"myrow":""} lb${i<3?i+1:""}">
+<td><b>${medal(i)}</b></td>
+<td><span class="avatar">${esc((r.displayName||"S").slice(0,1).toUpperCase())}</span> ${esc(r.displayName||"Student")}${u&&r.uid===u.uid?" (You)":""}</td>
+<td><b>${r.score}</b>/${r.maxScore||""}</td><td>${r.accuracy}%</td>
+<td>${r.correct}/${r.incorrect}</td><td>${Math.floor(r.timeTakenSec/60)}m ${r.timeTakenSec%60}s</td></tr>`).join("")}
+</table><p class="mut small">Tie-break: score → accuracy → faster time → earlier submission. Updates in real time.</p>`}
+function showLeaderboard(quizId,quiet){let box=$("#lbBox");
+if(!box){const m=allQuizzes().find(x=>x.quizId===quizId);if(m){lobbyMeta=m;view="lobby";render();box=$("#lbBox")}}
+if(!box)return;
+const m=allQuizzes().find(x=>x.quizId===quizId);
+box.innerHTML=`<h3>🥇 Leaderboard — ${esc(m?m.title+" · "+m.subject:quizId)}</h3><p class="mut">Loading…</p>`;
+const db=fsDb();
+if(!db){box.innerHTML+=`<p class="mut">Leaderboard needs Firebase connection.</p>`;return}
+if(lbUnsub){lbUnsub();lbUnsub=null}
+lbUnsub=db.collection("quizResults").where("quizId","==",quizId).onSnapshot(snap=>{
+const rows=sortLeaderboard(snap.docs.map(d=>d.data()));lbRows[quizId]=rows;
+const b=$("#lbBox");if(b)b.innerHTML=`<h3>🥇 Leaderboard — ${esc(m?m.title+" · "+m.subject:quizId)} (${rows.length} participants)</h3>`
++leaderboardHtml(quizId,rows);
+const u=fbUser(),rankLine=$("#myRankLine");
+if(rankLine&&u){const i=rows.findIndex(r=>r.uid===u.uid);
+rankLine.innerHTML=i>=0?`Rank: <b>#${i+1}</b> of ${rows.length} · Percentile: <b>${rows.length>1?Math.round((rows.length-1-i)/(rows.length-1)*100):100}%</b>`
+:"Rank: not on leaderboard yet (sync pending)"}
+},err=>{const b=$("#lbBox");if(b)b.innerHTML+=
+`<p class="mut">Leaderboard unavailable right now (${esc(err.code||"error")}). Firestore rules for quizResults may not be published yet — your local result is safe.</p>`})}
+/* ---------- Private quizzes ---------- */
+async function sha256Hex(s){const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));
+return[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("")}
+function joinPrivatePrompt(){const code=prompt("Enter private quiz code:");if(code)openPrivateQuiz(code.trim().toUpperCase())}
+async function openPrivateQuiz(code){const db=fsDb();
+if(!db)return toast("Firebase not connected.");
+try{const d=await db.collection("quizPacks").doc(code).get();
+if(!d.exists)return toast("Private quiz not found: "+code);
+const p=d.data();
+if(p.passwordHash){const pw=prompt("This private quiz needs a password:");
+if(!pw||await sha256Hex(pw)!==p.passwordHash)return toast("Wrong password.")}
+lobbyMeta={quizId:p.quizId||("private-"+code),title:p.title,type:"private",
+subject:p.subject,description:p.description||"Private quiz",
+startAt:p.startAt,endAt:p.endAt,durationMin:p.durationMin,count:p.refs.length,
+posMarks:p.posMarks||4,negMarks:p.negMarks??1,totalMarks:p.refs.length*(p.posMarks||4),
+refs:p.refs,limit:p.limit||0,privateCode:code};
+view="lobby";render()}
+catch(e){toast("Could not open private quiz ("+(e.code||e.message)+"). Rules for quizPacks may not be published yet.")}}
+async function createPrivateQuiz(){const db=fsDb();if(!db)return toast("Firebase not connected.");
+const title=$("#pqTitle").value.trim()||"Private Live Quiz";
+const subject=$("#pqSubject").value,count=Math.min(100,Math.max(1,parseInt($("#pqCount").value)||20));
+const duration=Math.min(300,Math.max(1,parseInt($("#pqDur").value)||20));
+const startVal=$("#pqStart").value;if(!startVal)return toast("Pick a start date & time.");
+const startAt=new Date(startVal).toISOString();
+const endAt=new Date(Date.parse(startAt)+duration*60000).toISOString();
+const password=$("#pqPass").value,limit=parseInt($("#pqLimit").value)||0;
+let subs=subject==="Mixed Subjects"?downloadedList():[subject];
+if(subject==="Mixed Subjects"&&subs.length<3){
+if(!confirm("Mixed private quiz uses downloaded subjects (currently "+subs.length+"). Download all 19 subjects (full bank) to create it?"))return;
+subs=SUBJECTS}
+if(!await ensureSubjects(subs,"Downloading "+subject))return;
+let pool=pubQ().filter(q=>subs.includes(q.subject)&&q.answer>=0&&q.answer<q.options.length);
+pool.sort((a,b)=>((b.explanation?1:0)-(a.explanation?1:0))||Math.random()-0.5);
+const picked=shuffle(pool.slice(0,Math.max(count*3,count))).slice(0,count);
+if(picked.length<count)return toast("Only "+picked.length+" validated questions available.");
+const code=Array.from({length:6},()=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random()*32)]).join("");
+const doc={quizId:"private-"+code,title,subject,description:"Private quiz — share the code/link with your students.",
+startAt,endAt,durationMin:duration,posMarks:4,negMarks:1,limit,
+refs:picked.map(q=>({id:q.id,subject:q.subject})),
+passwordHash:password?await sha256Hex(password):"",createdAt:Date.now(),active:true};
+try{await db.collection("quizPacks").doc(code).set(doc);
+const link=location.origin+location.pathname+"?quiz="+code;
+$("#pqOut").innerHTML=`<p>✅ Private quiz created. Code: <b>${code}</b><br>
+Link: <a href="${esc(link)}">${esc(link)}</a><br>
+<span class="mut small">${count} questions · ${duration} min · starts ${fmtIST(startAt)}${limit?" · limit "+limit:""}${password?" · password protected":""}</span></p>`;
+toast("Private quiz created ✓")}
+catch(e){toast("Could not create ("+(e.code||e.message)+"). Firestore rules for quizPacks may not be published yet.")}}
+async function exportQuizResults(){const db=fsDb();if(!db)return toast("Firebase not connected.");
+const quizId=$("#expQuiz").value;if(!quizId)return;
+try{const snap=await db.collection("quizResults").where("quizId","==",quizId).get();
+const rows=sortLeaderboard(snap.docs.map(d=>d.data()));
+const csv=["rank,displayName,uid,score,maxScore,correct,incorrect,unattempted,accuracy,timeTakenSec,submittedAt",
+...rows.map((r,i)=>[i+1,JSON.stringify(r.displayName||""),r.uid,r.score,r.maxScore,r.correct,
+r.incorrect,r.unattempted,r.accuracy,r.timeTakenSec,new Date(r.submittedAt).toISOString()].join(","))].join("\n");
+const a=document.createElement("a");
+a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+a.download="cqbank-"+quizId+"-results.csv";a.click();
+setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+toast(rows.length+" result(s) exported")}
+catch(e){toast("Export failed ("+(e.code||e.message)+")")}}
+async function adminToggleAuto(on){quizCfg.autoEnabled=on;await saveQuizConfig();vAdmin()}
+async function adminCancelQuiz(quizId,cancel){quizCfg.cancelled=quizCfg.cancelled||[];
+quizCfg.cancelled=cancel?[...new Set([...quizCfg.cancelled,quizId])]
+:quizCfg.cancelled.filter(x=>x!==quizId);
+await saveQuizConfig();vAdmin()}
+async function adminEditQuiz(quizId){const m=allQuizzes().find(x=>x.quizId===quizId);if(!m)return;
+const title=prompt("Quiz title:",m.title);if(title===null)return;
+const start=prompt("Start (ISO, e.g. 2026-12-27T20:00:00+05:30):",m.startAt);if(start===null)return;
+const dur=prompt("Duration minutes:",m.durationMin);if(dur===null)return;
+quizCfg.overrides=quizCfg.overrides||{};
+quizCfg.overrides[quizId]={title:title||m.title,startAt:start||m.startAt,
+durationMin:parseInt(dur)||m.durationMin};
+await saveQuizConfig();vAdmin()}
+function liveAdminHtml(){const up=allQuizzes().filter(m=>Date.parse(m.endAt)>Date.now())
+.sort((a,b)=>Date.parse(a.startAt)-Date.parse(b.startAt)).slice(0,14);
+return `<div class="card"><h2>🏆 Live Quiz Admin</h2>
+<p class="mut small">Automatic schedule: Subject 6 PM · Daily 8 PM · Weekly Mega Sunday 8 PM (IST).
+Packs are pre-generated (tools/generate_quizzes.py) — regenerate before they run out.</p>
+<p><label><input type="checkbox" ${quizCfg.autoEnabled!==false?"checked":""}
+onchange="adminToggleAuto(this.checked)"> Automatic quizzes ON</label></p>
+<h3>Upcoming schedule</h3>
+${up.length?up.map(m=>`<p class="row" style="justify-content:space-between">
+<span>${m.cancelled?'<span class="pill err">Cancelled</span>':""} <b>${esc(m.title)}</b>
+<span class="mut small">${esc(m.subject)} · ${fmtIST(m.startAt)} · ${m.count}Q/${m.durationMin}min</span></span>
+<span class="row"><button class="btn grey sm" onclick="adminEditQuiz('${m.quizId}')">Edit</button>
+<button class="btn ${m.cancelled?"teal":"red"} sm" onclick="adminCancelQuiz('${m.quizId}',${!m.cancelled})">${m.cancelled?"Restore":"Cancel"}</button></span></p>`).join("")
+:'<p class="mut">Schedule loading… open Live Quiz once, then return.</p>'}
+<h3>Create private quiz</h3>
+<label class="f">Title<input id="pqTitle" placeholder="e.g. Sunday Revision Battle"></label>
+<div class="grid g3">
+<label class="f">Subject<select id="pqSubject"><option>Mixed Subjects</option>
+${SUBJECTS.map(s=>`<option>${esc(s)}</option>`).join("")}</select></label>
+<label class="f">Questions<input id="pqCount" type="number" value="20" min="1" max="100"></label>
+<label class="f">Duration (min)<input id="pqDur" type="number" value="20" min="1" max="300"></label></div>
+<div class="grid g3">
+<label class="f">Start date &amp; time<input id="pqStart" type="datetime-local"></label>
+<label class="f">Password (optional)<input id="pqPass" type="text" placeholder="Leave blank for none"></label>
+<label class="f">Participant limit (0 = none)<input id="pqLimit" type="number" value="0" min="0"></label></div>
+<p><button class="btn teal" onclick="createPrivateQuiz()">Create private quiz</button></p>
+<div id="pqOut"></div>
+<h3>Export results (CSV)</h3>
+<div class="row"><select id="expQuiz">${allQuizzes().slice().sort((a,b)=>Date.parse(b.startAt)-Date.parse(a.startAt)).slice(0,30)
+.map(m=>`<option value="${m.quizId}">${esc(m.title)} · ${esc(m.subject)} · ${fmtIST(m.startAt)}</option>`).join("")}</select>
+<button class="btn grey" onclick="exportQuizResults()">Export CSV</button></div>
+<p class="mut small">Leaderboard moderation: results are one doc per student per quiz in Firestore
+(quizResults) — delete a doc in Firebase Console to remove a participant.</p></div>`}
 /* ---------- Admin + import parser ---------- */
 function adminUnlock(){const v=$("#pinIn").value.trim();
 if(!S.settings.adminPin){if(v.length<4){toast("PIN min 4 digits");return}S.settings.adminPin=v;save();adminOK=true;vAdmin();return}
@@ -751,6 +1255,7 @@ ${esc(q.text.slice(0,120))}… <button class="btn grey sm" onclick="editQ('${q.i
 <div class="card"><h2>Questions</h2><div class="row">
 <input id="adminSearch" placeholder="Search bank…" style="flex:1;min-width:180px" oninput="adminList()">
 <button class="btn" onclick="editQ('')">+ Add question manually</button></div><div id="adminList"></div></div>
+${liveAdminHtml()}
 <div class="card"><h2>☁️ Firebase project (admin only)</h2>
 <p class="mut small">Default project is built in. Override only if migrating projects.</p>
 
@@ -935,5 +1440,7 @@ S.settings.theme=document.body.classList.contains("dark")?"dark":"light";save();
 $("#themeBtn").textContent=document.body.classList.contains("dark")?"☀️":"🌙"}
 $("#themeBtn").addEventListener("click",toggleTheme);
 (async function init(){if(S.settings.theme==="dark"){document.body.classList.add("dark");$("#themeBtn").textContent="☀️"}
-await loadQuestions();inferDownloaded();render();initFirebase();loadManifest(false);
+await loadQuestions();inferDownloaded();render();initFirebase();loadManifest(false);loadQuizIndex();
+try{const qc=new URLSearchParams(location.search).get("quiz");
+if(qc)setTimeout(()=>openPrivateQuiz(qc.trim().toUpperCase()),800)}catch(e){}
 $("#syncBadge").textContent="☁️ Login to sync"})();

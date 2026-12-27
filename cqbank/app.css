@@ -51,3 +51,11 @@ h1{font-size:22px}.stat{font-size:23px}}
 .loadov .box{background:var(--card);color:var(--ink);border-radius:16px;padding:22px;max-width:420px;width:100%;box-shadow:var(--sh)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cal div{aspect-ratio:1;border-radius:7px;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:11px}
 .cal div.hit{background:var(--teal);color:#fff;font-weight:700}
+.livebanner{background:linear-gradient(135deg,var(--navy),#123a7d 60%,var(--teal));color:#fff;border:0}
+.livebanner .mut{color:rgba(255,255,255,.85)}.livebanner table td{border-color:rgba(255,255,255,.25)}
+.quizbar{position:sticky;top:0;z-index:40;background:var(--navy);color:#fff;border-radius:12px;
+padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.avatar{display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--teal);color:#fff;
+align-items:center;justify-content:center;font-weight:800;font-size:13px;vertical-align:middle}
+tr.lb1{background:rgba(234,179,8,.18)}tr.lb2{background:rgba(148,163,184,.2)}tr.lb3{background:rgba(217,119,6,.15)}
+tr.myrow{outline:2px solid var(--teal);outline-offset:-2px}
