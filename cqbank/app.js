@@ -114,7 +114,7 @@ const m=subjectMeta(s),local=Q.filter(q=>q.subject===s).length;
 if(m&&local>=(m.inApp||m.unique)){S.settings.downloadedSubjects[s]=
 {version:MANIFEST.version,bytes:m.bytes||0,at:Date.now(),inferred:true};changed=true}});
 if(changed)save();backfillRefSubjects()}
-async function loadManifest(force){if(manifestLoading)return MANIFEST;
+async function loadManifest(force){if(!isAuthed())return MANIFEST;if(manifestLoading)return MANIFEST;
 manifestLoading=true;manifestError="";
 try{const r=await fetch(BANK_MANIFEST_URL,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);
 const man=await r.json();if(!man||!Array.isArray(man.subjects)||man.bankGen!==BANK_GEN)throw new Error("Bad manifest");
@@ -132,7 +132,7 @@ el.innerHTML=`<div class="box"><h2>⬇️ ${esc(title)}</h2><p class="mut">${esc
 <p class="mut small">${Math.round(pct||0)}% — downloaded subjects stay saved on this device for offline practice.</p></div>`}
 function hideLoadOverlay(){const el=document.getElementById("loadOv");if(el)el.remove()}
 let ensureBusy=false;
-async function ensureSubjects(subjects,label){subjects=[...new Set(subjects)].filter(s=>SUBJECTS.includes(s));
+async function ensureSubjects(subjects,label){if(!isAuthed()){toast("Please login to open the QBank 🔐");return false}subjects=[...new Set(subjects)].filter(s=>SUBJECTS.includes(s));
 if(!MANIFEST)await loadManifest();
 if(!MANIFEST){toast(manifestError||"Subject list unavailable.");return false}
 const need=subjects.filter(s=>{const rec=S.settings.downloadedSubjects[s];
@@ -177,11 +177,25 @@ const NAV=[["home","🏠","Home"],["live","🏆","Live Quiz"],["qbank","📚","C
 ["incorrect","❌","Incorrect"],["revision","🔁","Revision"],["performance","📊","Performance"],["history","🕘","Test History"],["settings","⚙️","Settings"]];
 function renderNav(){$("#sideNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')">${n[1]} ${n[2]}</button>`).join("");
 $("#botNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')"><span class="ic">${n[1]}</span>${n[2].split(" ")[0]}</button>`).join("")}
-function go(v){if(typeof msTimer!=="undefined"&&msTimer)clearInterval(msTimer);if(lbUnsub){lbUnsub();lbUnsub=null}view=v;att=null;render()}
+/* Login gate (28 Dec 2026): QBank sections open only after registration/login.
+   Homepage/cards stay visible; question data is not fetched before auth. */
+let authReady=false,pendingView=null;
+const GATED_VIEWS=["qbank","msqbank","qbsection","custom","bookmarks","incorrect","revision","performance","history","attempt","results","msAttempt","msResults","admin","dashboard","profile"];
+function isAuthed(){try{return !!(window.firebase&&firebase.apps&&firebase.apps.length&&firebase.auth().currentUser)}catch(e){return false}}
+function vGate(){$("#app").innerHTML=`<div class="card empty"><div class="big">🔐</div><h1>Login to open QBank</h1>
+<p class="mut">Please login or create a free account to access CQBank, MSqbank and all QBank sections.</p>
+<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" onclick="go('login')">Login</button>
+<button class="btn teal" onclick="go('signup')">Create Account</button></div>
+<p style="margin-top:12px">${googleBtn("Continue with Google")}</p>
+<p class="mut small">Free registration · Your progress syncs across devices</p></div>`}
+function go(v){if(typeof msTimer!=="undefined"&&msTimer)clearInterval(msTimer);if(lbUnsub){lbUnsub();lbUnsub=null}
+if(GATED_VIEWS.includes(v)&&!isAuthed()){pendingView=v;view="gate";att=null;render();return}
+if(GATED_VIEWS.includes(v))pendingView=null;
+view=v;att=null;render()}
 function render(){document.title="Tonystark Qbank — Medical QBank for NEET PG, INI-CET, FMGE, UPSC CMS";renderNav();renderAuthNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bookmarks:vBookmarks,incorrect:vIncorrect,
 revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults,live:vLive,lobby:vLobby,quizAttempt:vQuizAttempt,quizResult:vQuizResult,
-qbsection:vQbSection,msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy};
-(m[view]||vHome)();window.scrollTo(0,0)}
+qbsection:vQbSection,msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy,gate:vGate};
+if(GATED_VIEWS.includes(view)&&!isAuthed()){pendingView=view;vGate()}else (m[view]||vHome)();window.scrollTo(0,0)}
 let bankLoading=false,bankLoadError="";
 function emptyBank(){if(manifestLoading&&!MANIFEST)return `<div class="card empty"><div class="big">⏳</div><h2>Loading subject list…</h2><p class="mut">Only a tiny list downloads first — subjects download when you open them.</p></div>`;
 if(!MANIFEST)return `<div class="card empty"><div class="big">📥</div><h2>Subject list unavailable</h2>
@@ -202,7 +216,7 @@ const bh=Math.round(d.n/max*(h-14));return `<rect x="${i*bw+4}" y="${h-bh}" widt
 /* Tonystark Qbank sections registry — each section independent, ready for
    future HTML imports (own data/progress namespace per section id). */
 const QBANKS=[
-{id:"cqbank",name:"CQBank",icon:"📚",status:()=>{const t=totalStats().total;return t?t.toLocaleString()+" questions · "+SUBJECTS.length+" sections":SUBJECTS.length+" sections"},open:()=>go("qbank")},
+{id:"cqbank",name:"CQBank",icon:"📚",status:()=>{const t=totalStats().total;return t?t.toLocaleString()+" questions · 325 tests":"23,689 questions · 325 tests"},open:()=>go("qbank")},
 {id:"msqbank",name:"MSqbank",icon:"🩺",status:()=> (typeof MS_MAN!=="undefined"&&MS_MAN)?MS_MAN.total.toLocaleString()+" questions · "+MS_MAN.tests+" tests":"4,068 questions · 203 tests",open:()=>go("msqbank")},
 ...["A","B","C","D","E","F","G","H","I","J"].map(L=>({id:L.toLowerCase()+"qbank",name:L+" Qbank",icon:"🧠",empty:true,status:()=>"Coming Soon"}))];
 let curQbank=null;
@@ -225,13 +239,13 @@ $("#app").innerHTML=`<div class="card"><h1>Welcome to Tonystark Qbank 👋</h1>
 <div class="row"><button class="btn" onclick="go('custom')">🧩 Create Custom Module</button>
 <button class="btn teal" onclick="go('revision')">🔁 Daily Revision</button>
 <button class="btn ghost" onclick="go('qbank')">📚 Browse Subjects</button></div>
-${S.activeSession?`<p style="margin-top:14px"><button class="btn" onclick="resumeSession()">▶ Continue last module: ${esc(S.activeSession.name)}</button></p>`:
+${S.activeSession&&isAuthed()?`<p style="margin-top:14px"><button class="btn" onclick="resumeSession()">▶ Continue last module: ${esc(S.activeSession.name)}</button></p>`:
 last?`<p class="mut" style="margin-top:14px">Last module: <b>${esc(last.name)}</b> — ${last.correct}/${last.total} correct (${last.accuracy}%)</p>`:""}
 </div>
 ${qbankCardsHtml()}
 <div id="liveBanner"></div>
 <div class="card ms-hero"><div class="ms-logo">MS<span>qbank</span></div><p style="margin:6px 0 0;opacity:.92">Independent question bank inside Tonystark Qbank — separate tests, progress & analytics.</p><div class="row" style="margin-top:12px"><button class="btn ms-white" onclick="go('msqbank')">Open MSqbank →</button></div></div>
-${st.total?statCards(st):emptyBank()}
+${isAuthed()?(st.total?statCards(st):emptyBank()):`<div class="card empty"><div class="big">🔐</div><h2>Login to start practicing</h2><p class="mut">Create a free account to open CQBank, MSqbank and all QBank sections.</p><div class="row" style="justify-content:center"><button class="btn" onclick="go('login')">Login</button><button class="btn teal" onclick="go('signup')">Create Account</button></div></div>`}
 <div class="grid g2" style="margin-top:16px">
 <div class="card"><h2>🎯 Daily goal</h2><p><b>${doneToday}</b> / ${goal} questions today</p>
 <div class="bar"><i style="width:${Math.min(100,goal?doneToday/goal*100:0)}%"></i></div>
@@ -747,7 +761,7 @@ await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore-com
 if(!firebase.apps.length)firebase.initializeApp(c);
 try{const rr=await firebase.auth().getRedirectResult();
 if(rr&&rr.user)toast("Welcome ✓")}catch(e){handleAuthErr(e)}
-firebase.auth().onAuthStateChanged(async u=>{window.__cbqUser=u?u.email:"";
+firebase.auth().onAuthStateChanged(async u=>{authReady=true;window.__cbqUser=u?u.email:"";if(u){loadManifest(false);if(pendingView){const pv=pendingView;pendingView=null;setTimeout(()=>go(pv),0)}}else if(GATED_VIEWS.includes(view))render();
 window.__cbqName=u?(u.displayName||""):"";await checkAdmin(u?u.email:"");if(!u)adminOK=false;
 if(u&&u.displayName){S.quiz=S.quiz||{};if(!S.quiz.displayName){S.quiz.displayName=u.displayName;save()}}
 $("#syncBadge").textContent=u?"☁️ Synced":"☁️ Signed out";
@@ -785,7 +799,7 @@ async function fbGoogle(){if(!window.firebase||!firebase.apps.length)return toas
 const provider=new firebase.auth.GoogleAuthProvider();
 provider.setCustomParameters({prompt:"select_account"});
 try{await firebase.auth().signInWithPopup(provider);toast("Welcome ✓");
-if(view==="login"||view==="signup")go("dashboard")}
+if(view==="login"||view==="signup")go(pendingView||"dashboard")}
 catch(e){const code=(e&&e.code)||"";
 if(["auth/popup-blocked","auth/popup-closed-by-user","auth/cancelled-popup-request",
 "auth/operation-not-supported-in-this-environment","auth/web-storage-unsupported"].includes(code)){
@@ -899,7 +913,7 @@ try{await cred.user.updateProfile({displayName:d.name})}catch(e){}
 try{await cred.user.sendEmailVerification()}catch(e){}
 await ensureProfile(cred.user,{name:d.name,mobile:d.mobile});
 toast("Account created ✓ Verification email sent — please check your inbox.");
-go("dashboard")}
+go(pendingView||"dashboard")}
 catch(e){showAuthErr("suErr",authErrText(e))}}
 function vLogin(){if(window.__cbqUser)return go("dashboard");
 $("#app").innerHTML=`<div class="authwrap"><div class="card">
@@ -922,7 +936,7 @@ if(!pass)return showAuthErr("liErr","Enter your password.");
 try{const P=firebase.auth.Auth.Persistence;
 await firebase.auth().setPersistence($("#liRemember").checked?P.LOCAL:P.SESSION);
 await firebase.auth().signInWithEmailAndPassword(email,pass);
-toast("Welcome back ✓");go("dashboard")}
+toast("Welcome back ✓");go(pendingView||"dashboard")}
 catch(e){showAuthErr("liErr",authErrText(e))}}
 async function doForgot(){if(!window.firebase||!firebase.apps.length)return toast("Firebase still loading…");
 let email=(($("#liEmail")||{}).value||"").trim();
@@ -1915,7 +1929,7 @@ d.querySelectorAll("script,style,iframe,object,embed,link,meta,form").forEach(e=
 d.querySelectorAll("*").forEach(e=>{[...e.attributes].forEach(a=>{const n=a.name.toLowerCase();
 if(n.startsWith("on")||((n==="href"||n==="src")&&/^\s*javascript:/i.test(a.value)))e.removeAttribute(a.name)})});
 return d.innerHTML}
-async function msLoadManifest(){if(MS_MAN&&MS_MAN._fresh)return MS_MAN;
+async function msLoadManifest(){if(!isAuthed())return null;if(MS_MAN&&MS_MAN._fresh)return MS_MAN;
 try{const r=await fetch(MS_MANIFEST_URL,{cache:"no-cache"});if(!r.ok)throw 0;MS_MAN=await r.json();MS_MAN._fresh=1;
 try{localStorage.setItem("msqbank_manifest",JSON.stringify(MS_MAN))}catch(e){}}catch(e){}
 return MS_MAN}
@@ -1929,7 +1943,7 @@ all.forEach(q=>{MS_Q[q.id]=q;MS_LOADED[q.category]=1})}catch(e){}}
 async function msCachePut(list){try{const db=await msIdb();await new Promise((res,rej)=>{
 const tx=db.transaction("questions","readwrite"),st=tx.objectStore("questions");
 list.forEach(q=>st.put(q));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}
-async function msEnsureCats(cats,label){await msLoadManifest();if(!MS_MAN){toast("MSqbank list unavailable — check connection.");return false}
+async function msEnsureCats(cats,label){if(!isAuthed()){toast("Please login to open the QBank 🔐");return false}await msLoadManifest();if(!MS_MAN){toast("MSqbank list unavailable — check connection.");return false}
 const need=cats.filter(c=>!MS_LOADED[c]);if(!need.length)return true;
 const parts=MS_MAN.parts.filter(p=>need.includes(p.category));
 const tot=parts.reduce((a,p)=>a+p.bytes,0)||1;let done=0;
@@ -2167,7 +2181,7 @@ S.settings.theme=document.body.classList.contains("dark")?"dark":"light";save();
 $("#themeBtn").textContent=document.body.classList.contains("dark")?"☀️":"🌙"}
 $("#themeBtn").addEventListener("click",toggleTheme);
 (async function init(){if(S.settings.theme==="dark"){document.body.classList.add("dark");$("#themeBtn").textContent="☀️"}
-await loadQuestions();inferDownloaded();render();initFirebase();loadManifest(false);loadQuizIndex();
+await loadQuestions();inferDownloaded();render();initFirebase();loadQuizIndex();
 try{const qc=new URLSearchParams(location.search).get("quiz");
 if(qc)setTimeout(()=>openPrivateQuiz(qc.trim().toUpperCase()),800)}catch(e){}
 $("#syncBadge").textContent="☁️ Login to sync"})();
