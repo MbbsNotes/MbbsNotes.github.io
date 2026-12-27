@@ -75,3 +75,7 @@ min-width:210px;z-index:80;padding:6px;text-align:left}
 padding:11px 12px;border-radius:9px;font-weight:600}
 .dropdown button:hover{background:rgba(29,78,216,.1)}
 @media(max-width:560px){.ddname{display:none}}
+.ms-hero{background:linear-gradient(135deg,#0a1f44,#14418f 55%,#0d6e8c);color:#fff;border:0}
+.ms-logo{font-size:34px;font-weight:900;letter-spacing:.5px}.ms-logo span{color:#5eead4}
+.ms-white{background:#fff;color:#0a1f44}.ms-ghostw{color:#fff!important;border-color:rgba(255,255,255,.7)!important}
+@media(max-width:560px){.ms-logo{font-size:28px}}
