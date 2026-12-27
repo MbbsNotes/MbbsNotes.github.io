@@ -22,7 +22,10 @@ h1{font-size:26px;margin:6px 0}h2{font-size:20px;margin:4px 0 12px}h3{font-size:
 .stat{font-size:28px;font-weight:800}.btn{background:var(--royal);color:#fff;border:0;border-radius:11px;padding:11px 18px;font-weight:700}
 .btn.teal{background:var(--teal)}.btn.ghost{background:transparent;color:var(--royal);border:1.5px solid var(--royal)}
 .btn.grey{background:var(--card);color:var(--ink);border:1px solid var(--line)}.btn.red{background:var(--err)}.btn.sm{padding:7px 12px;font-size:14px}
-.btn:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.google{background:#fff;color:#1f2937;border:1.5px solid #dadce0;display:inline-flex;align-items:center;gap:10px;justify-content:center}
+.btn.google:hover{background:#f8fafd;box-shadow:0 1px 4px rgba(10,31,68,.15)}
+.btn.google svg{width:19px;height:19px;flex:none}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .bar{height:9px;background:var(--line);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--teal);border-radius:99px}
 input,select,textarea{font:inherit;padding:10px 12px;border:1.5px solid var(--line);border-radius:11px;background:var(--card);color:var(--ink);max-width:100%}
 textarea{width:100%}label.f{display:block;margin:10px 0;font-weight:600}label.f input,label.f select{display:block;margin-top:6px;width:100%}
@@ -720,6 +723,8 @@ onchange="S.settings.neg=parseFloat(this.value)||0;save();toast('Saved')"></labe
 <div class="card"><h2>☁️ Login &amp; cross-device sync (Firebase)</h2>
 ${fb?`<p><span class="pill ok">Connected ✓</span> <span id="fbUser" class="mut">${esc(window.__cbqUser||"Not signed in")}</span></p>
 <p class="mut small">Login to sync progress, bookmarks, notes, modules and history across devices. Without login everything still works locally in this browser.</p>
+${window.__cbqUser?"":`<p>${googleBtn("Continue with Google")}</p>
+<p class="mut small" style="text-align:center;margin:4px 0 10px">— or with email &amp; password —</p>`}
 <div class="row"><input id="fbEmail" type="email" placeholder="Email">
 <input id="fbPass" type="password" placeholder="Password">
 <button class="btn sm" onclick="fbAuth('in')">Login</button>
@@ -782,7 +787,11 @@ await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-app-compat.js
 await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-auth-compat.js`);
 await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore-compat.js`)}
 if(!firebase.apps.length)firebase.initializeApp(c);
-firebase.auth().onAuthStateChanged(async u=>{window.__cbqUser=u?u.email:"";checkAdmin(u?u.email:"");if(!u)adminOK=false;
+try{const rr=await firebase.auth().getRedirectResult();
+if(rr&&rr.user)toast("Welcome ✓")}catch(e){handleAuthErr(e)}
+firebase.auth().onAuthStateChanged(async u=>{window.__cbqUser=u?u.email:"";
+window.__cbqName=u?(u.displayName||""):"";checkAdmin(u?u.email:"");if(!u)adminOK=false;
+if(u&&u.displayName){S.quiz=S.quiz||{};if(!S.quiz.displayName){S.quiz.displayName=u.displayName;save()}}
 $("#syncBadge").textContent=u?"☁️ "+u.email:"☁️ Firebase: signed out";
 if(u){try{const doc=await firebase.firestore().collection("cqbankUsers").doc(u.uid).get();
 if(doc.exists){mergeCloud(doc.data());localStorage.setItem(LS,JSON.stringify(S));render();
@@ -800,7 +809,30 @@ try{if(kind==="in")await firebase.auth().signInWithEmailAndPassword(email,pass);
 else if(kind==="up")await firebase.auth().createUserWithEmailAndPassword(email,pass);
 else if(kind==="reset"){await firebase.auth().sendPasswordResetEmail(email);toast("Reset email sent.")}
 else await firebase.auth().signOut();if(kind!=="reset")toast("Done ✓")}
-catch(e){toast(e.message)}}
+catch(e){handleAuthErr(e)}}
+/* Google sign-in (free on Spark plan; provider enabled in Firebase Console).
+   Popup first, redirect fallback for popup-blocked/mobile browsers.
+   Same onAuthStateChanged merge/sync flow as email login afterwards. */
+function googleBtn(label){return `<button class="btn google" onclick="fbGoogle()">
+<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+${esc(label||"Continue with Google")}</button>`}
+function handleAuthErr(e){const code=(e&&e.code)||"";
+if(code==="auth/account-exists-with-different-credential"){
+toast("This email already has a password account. Login with email + password first.");
+if(view!=="settings")go("settings");return}
+if(code==="auth/operation-not-allowed")return toast("Google sign-in is being enabled — use email login for now.");
+if(code==="auth/unauthorized-domain")return toast("This domain is not authorised for Google sign-in yet.");
+toast((e&&e.message)||"Login failed. Try again.")}
+async function fbGoogle(){if(!window.firebase||!firebase.apps.length)return toast("Firebase still loading…");
+const provider=new firebase.auth.GoogleAuthProvider();
+provider.setCustomParameters({prompt:"select_account"});
+try{await firebase.auth().signInWithPopup(provider);toast("Welcome ✓")}
+catch(e){const code=(e&&e.code)||"";
+if(["auth/popup-blocked","auth/popup-closed-by-user","auth/cancelled-popup-request",
+"auth/operation-not-supported-in-this-environment","auth/web-storage-unsupported"].includes(code)){
+try{toast("Opening Google sign-in…");await firebase.auth().signInWithRedirect(provider)}
+catch(e2){handleAuthErr(e2)}return}
+handleAuthErr(e)}}
 /* ---------- Live Quiz (CqBANK) ----------
    Pre-generated packs hosted as JSON (data/quizzes/, see tools/generate_quizzes.py).
    Daily 20Q 20:00 IST · Subject 20Q 18:00 IST rotating · Weekly 100Q Sun 20:00 IST.
@@ -815,7 +847,7 @@ if(S.quiz.notify===undefined)S.quiz.notify=true;
 S.quiz.displayName=S.quiz.displayName||"";
 const fsDb=()=>{try{return window.firebase&&firebase.apps&&firebase.apps.length?firebase.firestore():null}catch(e){return null}};
 const fbUser=()=>{try{return window.firebase&&firebase.apps&&firebase.apps.length?firebase.auth().currentUser:null}catch(e){return null}};
-const myName=()=>S.quiz.displayName||(window.__cbqUser?window.__cbqUser.split("@")[0]:"Student");
+const myName=()=>S.quiz.displayName||window.__cbqName||(window.__cbqUser?window.__cbqUser.split("@")[0]:"Student");
 function fmtIST(iso){try{return new Date(iso).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",
 weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true})+" IST"}catch(e){return iso}}
 function cdText(ms){if(ms<=0)return"now";const s=Math.floor(ms/1000),d=Math.floor(s/86400),
@@ -894,6 +926,7 @@ const sec=(title,list,empty)=>`<div class="card"><h2>${title}</h2>${list.length?
 $("#app").innerHTML=`<h1>🏆 Live Quiz</h1>
 <p class="mut">Subject Quiz daily 6:00 PM IST · Daily Medical Quiz 8:00 PM IST · Weekly Mega Quiz Sunday 8:00 PM IST.
 Login required for scored attempt &amp; leaderboard. One scored attempt per quiz.</p>
+${fbUser()?"":`<p>${googleBtn("Continue with Google")} <button class="btn grey" onclick="go('settings')">Email Login / Register</button></p>`}
 ${quizCfg.autoEnabled===false?'<div class="card"><span class="pill warn">Automatic quizzes are paused by admin</span></div>':""}
 ${notifs.length?`<div class="card"><h2>🔔 Notifications</h2>${notifs.map(n=>`<p>${esc(n)}</p>`).join("")}
 <p class="mut small">In-app notifications only (no push). Toggle in Settings.</p></div>`:""}
@@ -946,7 +979,7 @@ ${st==="live"?`<p class="stat" style="text-align:center">Ends in <span data-cd="
 <div class="row" style="justify-content:center;margin-top:10px">
 ${mine?`<button class="btn" onclick="viewQuizResult('${m.quizId}')">✅ View My Result (${mine.score}/${mine.maxScore})</button>`
 :st==="live"?(u?`<button class="btn teal" onclick="joinQuiz()">▶ Join Quiz</button>`
-:`<button class="btn teal" onclick="go('settings')">Login to Join (scored)</button>`)
+:`${googleBtn("Continue with Google to Join")} <button class="btn grey" onclick="go('settings')">Email Login</button>`)
 :st==="upcoming"?`<button class="btn" disabled>Join opens at start time</button>`
 :st==="ended"?`<button class="btn grey" onclick="reviewEndedQuiz('${m.quizId}')">Review Questions &amp; Explanations</button>`:""}
 <button class="btn grey" onclick="showLeaderboard('${m.quizId}')">🥇 Leaderboard</button></div>

@@ -16,7 +16,10 @@ h1{font-size:26px;margin:6px 0}h2{font-size:20px;margin:4px 0 12px}h3{font-size:
 .stat{font-size:28px;font-weight:800}.btn{background:var(--royal);color:#fff;border:0;border-radius:11px;padding:11px 18px;font-weight:700}
 .btn.teal{background:var(--teal)}.btn.ghost{background:transparent;color:var(--royal);border:1.5px solid var(--royal)}
 .btn.grey{background:var(--card);color:var(--ink);border:1px solid var(--line)}.btn.red{background:var(--err)}.btn.sm{padding:7px 12px;font-size:14px}
-.btn:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.google{background:#fff;color:#1f2937;border:1.5px solid #dadce0;display:inline-flex;align-items:center;gap:10px;justify-content:center}
+.btn.google:hover{background:#f8fafd;box-shadow:0 1px 4px rgba(10,31,68,.15)}
+.btn.google svg{width:19px;height:19px;flex:none}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .bar{height:9px;background:var(--line);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--teal);border-radius:99px}
 input,select,textarea{font:inherit;padding:10px 12px;border:1.5px solid var(--line);border-radius:11px;background:var(--card);color:var(--ink);max-width:100%}
 textarea{width:100%}label.f{display:block;margin:10px 0;font-weight:600}label.f input,label.f select{display:block;margin-top:6px;width:100%}
