@@ -262,7 +262,7 @@ hideLoadOverlay();ensureBusy=false;
 if(ok)toast("Ready: "+need.join(", ")+" ✓");
 return ok}
 const ensureSubject=s=>ensureSubjects([s],"Downloading "+s);
-async function downloadAllSubjects(){if(await ensureSubjects(SUBJECTS,"Downloading all subjects"))render()}
+async function downloadAllSubjects(){if(!isAuthed())return go("qbank");if(await ensureSubjects(SUBJECTS,"Downloading all subjects"))render()}
 async function ensureForIds(ids){let missing=ids.filter(id=>!qById(id));
 if(!missing.length)return ids;
 const subs=[...new Set(missing.map(refSubject).filter(Boolean))];
@@ -323,7 +323,7 @@ const QBANKS=[
 ...["A","B","C","D","E","F","G","H","I","J"].map(L=>({id:L.toLowerCase()+"qbank",name:L+" Qbank",icon:"🧠",empty:true,status:()=>"Coming Soon"}))];
 let curQbank=null;
 function openQbank(id){const q=QBANKS.find(x=>x.id===id);if(!q)return;
-if(q.open)return q.open();curQbank=q;view="qbsection";render()}
+if(q.open)return q.open();curQbank=q;go("qbsection")} 
 function qbankCardsHtml(){return `<h2 style="margin:4px 0 12px">📂 QBank Sections</h2><div class="qbgrid">`+
 QBANKS.map(q=>`<div class="qbcard" role="button" tabindex="0" aria-label="Open ${q.name}" onclick="openQbank('${q.id}')" onkeydown="if(event.key==='Enter')openQbank('${q.id}')">
 <div class="qic">${q.icon}</div><h3>${q.name}</h3><div class="qst">${q.status()}</div>
@@ -364,13 +364,13 @@ return `<div class="row" style="justify-content:space-between"><span>${ICONS[s]}
 <div class="card"><h2>🔎 Search QBank</h2><p class="mut small">Search covers downloaded subjects (${downloadedList().length}/${SUBJECTS.length}). ${downloadedList().length<SUBJECTS.length?`<button class="btn grey sm" onclick="downloadAllSubjects()">⬇️ Download all subjects (${fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)}) for full search</button>`:""}</p><div class="row"><input id="gq" placeholder="Keyword, disease, subject, topic, exam, question ID…" style="flex:1;min-width:200px" value="${esc(searchQ)}">
 <button class="btn" onclick="doSearch()">Search</button></div><div id="gres"></div></div>`;
 if(searchQ)doSearch(true);loadQuizIndex().then(()=>{const b=$("#liveBanner");if(b&&view==="home"){b.innerHTML=quizBannerHtml();startCountdowns()}})}
-function doSearch(keep){searchQ=($("#gq")||{}).value||searchQ;const t=searchQ.trim().toLowerCase();const el=$("#gres");if(!el)return;
+function doSearch(keep){if(!isAuthed()){const e0=$("#gres");if(e0)e0.innerHTML='<p class="mut">🔐 <a href="#" onclick="go(\'login\');return false">Login</a> to search the QBank.</p>';return}searchQ=($("#gq")||{}).value||searchQ;const t=searchQ.trim().toLowerCase();const el=$("#gres");if(!el)return;
 if(!t){el.innerHTML="";return}
 const hits=pubQ().filter(q=>[q.text,q.subject,q.topic,q.subtopic,q.exam,q.id].join(" ").toLowerCase().includes(t)).slice(0,30);
 el.innerHTML=hits.length?hits.map(q=>`<p><span class="pill">${esc(q.subject)}</span> ${q.topic?`<span class="pill">${esc(q.topic)}</span>`:""}
  ${esc(q.text.slice(0,160))}… <button class="btn grey sm" onclick="practiceIds(['${q.id}'],'Search practice')">Practice</button></p>`).join("")
 :`<p class="mut">No matching questions in downloaded subjects.${downloadedList().length<SUBJECTS.length?" Download all subjects from Settings for full-bank search.":""}</p>`}
-function quickRevision(){const ids=[...new Set([...Object.keys(S.bookmarks),
+function quickRevision(){if(!isAuthed())return go("revision");const ids=[...new Set([...Object.keys(S.bookmarks),
 ...Object.entries(S.progress).filter(([,p])=>p&&p.lastResult==="incorrect").map(([id])=>id)])];
 if(!ids.length)return toast("Nothing to revise yet — bookmark or attempt questions first.");
 practiceIds(shuffle(ids).slice(0,25),"Quick Revision")}
@@ -408,7 +408,7 @@ async function examTopic(s,t){if(!await ensureSubject(s))return;
 const ids=pubQ().filter(q=>q.subject===s&&(q.topic||"General")===t).map(q=>q.id);
 if(!ids.length)return toast("No questions in this test.");
 startSession({name:s+" — "+t+" (Exam)",ids,mode:"test",timer:true,duration:Math.max(5,Math.round(ids.length*1.2)),immediate:false,neg:S.settings.neg,shuffleOpts:false})}
-async function practiceIds(ids,name){if(!ids.length)return toast("No questions available.");
+async function practiceIds(ids,name){if(!isAuthed())return go("qbank");if(!ids.length)return toast("No questions available.");
 ids=await ensureForIds(ids);
 if(!ids.length)return toast("Questions could not be downloaded — check connection and retry.");
 startSession({name:name||"Practice",ids:ids,mode:"practice",timer:false,duration:0,immediate:true,neg:S.settings.neg,shuffleOpts:false})}
@@ -533,7 +533,7 @@ idx:0,answers:{},visited:{},marked:{},submitted:{},optOrder:{}};
 if(mod.shuffleOpts)ids.forEach(id=>{const q=qById(id);att.optOrder[id]=shuffle(q.options.map((_,i)=>i))});
 att.visited[ids[0]]=true;persistSession();view="attempt";render();startTimer()}
 function persistSession(){S.activeSession=att?{...att}:null;save()}
-async function resumeSession(){if(!S.activeSession)return;
+async function resumeSession(){if(!isAuthed())return go("qbank");if(!S.activeSession)return;
 const ids=await ensureForIds(S.activeSession.ids);
 if(!ids.length)return toast("Session questions could not be downloaded.");
 att=S.activeSession;att.ids=ids;att.idx=Math.min(att.idx||0,ids.length-1);
@@ -863,7 +863,7 @@ await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore-com
 if(!firebase.apps.length)firebase.initializeApp(c);
 try{const rr=await firebase.auth().getRedirectResult();
 if(rr&&rr.user)toast("Welcome ✓")}catch(e){handleAuthErr(e)}
-firebase.auth().onAuthStateChanged(async u=>{authReady=true;window.__cbqUser=u?u.email:"";if(u){loadManifest(false);if(pendingView){const pv=pendingView;pendingView=null;setTimeout(()=>go(pv),0)}}else if(GATED_VIEWS.includes(view))render();
+firebase.auth().onAuthStateChanged(async u=>{authReady=true;window.__cbqUser=u?u.email:"";if(u){if(!Q.length){await loadQuestions();inferDownloaded()}loadManifest(false);if(pendingView){const pv=pendingView;pendingView=null;setTimeout(()=>go(pv),0)}else if(view==="home")render()}else{Q=[];MS_Q={};MS_LOADED={};att=null;msAtt=null;if(GATED_VIEWS.includes(view)||view==="home")render()}
 window.__cbqName=u?(u.displayName||""):"";await checkAdmin(u?u.email:"");if(!u)adminOK=false;
 if(u&&u.displayName){S.quiz=S.quiz||{};if(!S.quiz.displayName){S.quiz.displayName=u.displayName;save()}}
 $("#syncBadge").textContent=u?"☁️ Synced":"☁️ Signed out";
@@ -2283,7 +2283,7 @@ S.settings.theme=document.body.classList.contains("dark")?"dark":"light";save();
 $("#themeBtn").textContent=document.body.classList.contains("dark")?"☀️":"🌙"}
 $("#themeBtn").addEventListener("click",toggleTheme);
 (async function init(){if(S.settings.theme==="dark"){document.body.classList.add("dark");$("#themeBtn").textContent="☀️"}
-await loadQuestions();inferDownloaded();render();initFirebase();loadQuizIndex();
+render();initFirebase();loadQuizIndex();
 try{const qc=new URLSearchParams(location.search).get("quiz");
 if(qc)setTimeout(()=>openPrivateQuiz(qc.trim().toUpperCase()),800)}catch(e){}
 $("#syncBadge").textContent="☁️ Login to sync"})();
