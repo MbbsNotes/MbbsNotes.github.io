@@ -53,6 +53,8 @@ nav.bottom button.on{color:var(--royal);background:rgba(29,78,216,.1)}nav.bottom
 h1{font-size:22px}.stat{font-size:23px}}
 .att{display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start}
 @media(max-width:900px){.att{grid-template-columns:1fr}}
+.loadov{position:fixed;inset:0;background:rgba(10,31,68,.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px}
+.loadov .box{background:var(--card);color:var(--ink);border-radius:16px;padding:22px;max-width:420px;width:100%;box-shadow:var(--sh)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cal div{aspect-ratio:1;border-radius:7px;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:11px}
 .cal div.hit{background:var(--teal);color:#fff;font-weight:700}
 </style></head><body>
@@ -100,6 +102,7 @@ S.progress=S.progress||{};S.bookmarks=S.bookmarks||{};S.folders=S.folders||DEF_F
 S.modules=S.modules||[];S.history=S.history||[];S.daily=S.daily||{};S.settings=S.settings||{};
 S.settings.dailyGoal=S.settings.dailyGoal||50;S.settings.neg=S.settings.neg??0.25;
 S.incorrectMeta=S.incorrectMeta||{};S.activeSession=S.activeSession||null;
+S.settings.downloadedSubjects=S.settings.downloadedSubjects||{};
 function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){toast("Storage full — export a backup from Settings.")} if(window.__cbqSync)window.__cbqSync();}
 let Q=[]; /* questions in memory; persisted in IndexedDB */
 let view="home", att=null, builder=null, adminOK=false, lastImport=null, searchQ="";
@@ -110,7 +113,7 @@ r.onupgradeneeded=()=>r.result.createObjectStore("questions",{keyPath:"id"});
 r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function loadQuestions(){try{const db=await idb();Q=await new Promise((res,rej)=>{const rq=db.transaction("questions").objectStore("questions").getAll();rq.onsuccess=()=>res(rq.result||[]);rq.onerror=()=>rej(rq.error)})}
 catch(e){try{Q=JSON.parse(localStorage.getItem("cbqbank_questions")||"[]")}catch(_){Q=[]}}}
-async function persistQuestions(){try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction("questions","readwrite"),st=tx.objectStore("questions");st.clear();Q.forEach(q=>st.put(q));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
+async function persistQuestions(list){try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction("questions","readwrite"),st=tx.objectStore("questions");if(!list)st.clear();(list||Q).forEach(q=>st.put(q));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
 catch(e){try{localStorage.setItem("cbqbank_questions",JSON.stringify(Q))}catch(_){toast("Question bank too large for browser storage. Export JSON backup.")}}}
 const pubQ=()=>Q.filter(q=>q.published!==false);
 const qById=id=>Q.find(q=>q.id===id);
@@ -122,6 +125,116 @@ return{total:list.length,attempted:at,correct:cor,incorrect:inc,unattempted:list
 accuracy:at?Math.round(cor/at*100):0}}
 function streak(){let n=0,d=new Date();if(!S.daily[today()])d.setDate(d.getDate()-1);
 while(S.daily[d.toISOString().slice(0,10)]){n++;d.setDate(d.getDate()-1)}return n}
+
+/* ---------- Lazy per-subject loading ----------
+   First visit downloads ONLY the small manifest. A subject's JSON parts are
+   fetched when the student opens that subject, then cached in IndexedDB.
+   Existing users who already have the full bank keep it — nothing is
+   re-downloaded or wiped; downloaded subjects are inferred from IndexedDB. */
+let MANIFEST=null,manifestLoading=false,manifestError="";
+try{MANIFEST=JSON.parse(localStorage.getItem("cbqbank_manifest")||"null")}catch(e){MANIFEST=null}
+const fmtMB=b=>!b?"0 MB":(b/1048576>=10?(b/1048576).toFixed(0):(b/1048576).toFixed(1))+" MB";
+const subjectMeta=s=>MANIFEST&&Array.isArray(MANIFEST.subjectMeta)?MANIFEST.subjectMeta.find(m=>m.name===s):null;
+const manifestTotal=()=>MANIFEST&&MANIFEST.totalUnique?MANIFEST.totalUnique:Q.length;
+const subjectTotal=s=>{const m=subjectMeta(s);const local=pubQ().filter(q=>q.subject===s).length;
+return m?Math.max(m.unique,local):local};
+function isDownloaded(s){const rec=S.settings.downloadedSubjects[s];
+const local=Q.filter(q=>q.subject===s).length;if(!local)return false;
+const m=subjectMeta(s);if(rec)return true;
+return m?local>=(m.inApp||m.unique):local>0}
+const downloadedList=()=>SUBJECTS.filter(isDownloaded);
+const subjectBytes=s=>{const m=subjectMeta(s);return m?m.bytes||0:0};
+function subjectStats(s){const ids=new Set(pubQ().filter(q=>q.subject===s).map(q=>q.id));
+Object.entries(S.progress).forEach(([id,p])=>{if(p&&p.subject===s)ids.add(id)});
+let at=0,cor=0,inc=0;ids.forEach(id=>{const p=prog(id);if(p&&p.attempts){at++;
+if(p.lastResult==="correct")cor++;else if(p.lastResult==="incorrect")inc++}});
+const bm=new Set(pubQ().filter(q=>q.subject===s&&S.bookmarks[q.id]).map(q=>q.id));
+Object.entries(S.bookmarks).forEach(([id,b])=>{if(b&&b.subject===s)bm.add(id)});
+const total=subjectTotal(s);
+return{total,attempted:at,correct:cor,incorrect:inc,unattempted:Math.max(0,total-at),
+bookmarked:bm.size,accuracy:at?Math.round(cor/at*100):0}}
+function totalStats(){let at=0,cor=0,inc=0;
+Object.values(S.progress).forEach(p=>{if(p&&p.attempts){at++;
+if(p.lastResult==="correct")cor++;else if(p.lastResult==="incorrect")inc++}});
+const total=Math.max(manifestTotal(),Q.length);
+return{total,attempted:at,correct:cor,incorrect:inc,unattempted:Math.max(0,total-at),
+bookmarked:Object.keys(S.bookmarks).length,accuracy:at?Math.round(cor/at*100):0}}
+function refSubject(id){const q=qById(id);if(q)return q.subject;
+if(S.bookmarks[id]&&S.bookmarks[id].subject)return S.bookmarks[id].subject;
+if(S.progress[id]&&S.progress[id].subject)return S.progress[id].subject;
+if(S.incorrectMeta[id]&&S.incorrectMeta[id].subject)return S.incorrectMeta[id].subject;
+for(const h of S.history){if(h.qSubjects&&h.qSubjects[id])return h.qSubjects[id]}
+if(S.activeSession&&S.activeSession.qSubjects&&S.activeSession.qSubjects[id])return S.activeSession.qSubjects[id];
+return null}
+function backfillRefSubjects(){let changed=false;
+Q.forEach(q=>{if(S.progress[q.id]&&!S.progress[q.id].subject){S.progress[q.id].subject=q.subject;changed=true}
+if(S.bookmarks[q.id]&&!S.bookmarks[q.id].subject){S.bookmarks[q.id].subject=q.subject;changed=true}
+if(S.incorrectMeta[q.id]&&!S.incorrectMeta[q.id].subject){S.incorrectMeta[q.id].subject=q.subject;changed=true}});
+if(changed)save()}
+function inferDownloaded(){if(!MANIFEST)return;let changed=false;
+SUBJECTS.forEach(s=>{if(S.settings.downloadedSubjects[s])return;
+const m=subjectMeta(s),local=Q.filter(q=>q.subject===s).length;
+if(m&&local>=(m.inApp||m.unique)){S.settings.downloadedSubjects[s]=
+{version:MANIFEST.version,bytes:m.bytes||0,at:Date.now(),inferred:true};changed=true}});
+if(changed)save();backfillRefSubjects()}
+async function loadManifest(force){if(manifestLoading)return MANIFEST;
+manifestLoading=true;manifestError="";
+try{const r=await fetch(BANK_MANIFEST_URL,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);
+const man=await r.json();if(!man||!Array.isArray(man.subjects))throw new Error("Bad manifest");
+MANIFEST=man;try{localStorage.setItem("cbqbank_manifest",JSON.stringify(man))}catch(e){}
+inferDownloaded()}
+catch(e){manifestError="Could not load the subject list. Check your connection and retry.";
+if(!MANIFEST&&Q.length)inferDownloaded()}
+manifestLoading=false;
+if(["home","qbank","custom","settings","performance","revision","bookmarks","incorrect"].includes(view))render();
+return MANIFEST}
+function loadOverlay(title,detail,pct){let el=document.getElementById("loadOv");
+if(!el){el=document.createElement("div");el.id="loadOv";el.className="loadov";document.body.appendChild(el)}
+el.innerHTML=`<div class="box"><h2>⬇️ ${esc(title)}</h2><p class="mut">${esc(detail)}</p>
+<div class="bar"><i style="width:${Math.min(100,Math.max(2,pct||0))}%"></i></div>
+<p class="mut small">${Math.round(pct||0)}% — downloaded subjects stay saved on this device for offline practice.</p></div>`}
+function hideLoadOverlay(){const el=document.getElementById("loadOv");if(el)el.remove()}
+let ensureBusy=false;
+async function ensureSubjects(subjects,label){subjects=[...new Set(subjects)].filter(s=>SUBJECTS.includes(s));
+if(!MANIFEST)await loadManifest();
+if(!MANIFEST){toast(manifestError||"Subject list unavailable.");return false}
+const need=subjects.filter(s=>{const rec=S.settings.downloadedSubjects[s];
+return!isDownloaded(s)||(rec&&MANIFEST.version!=null&&rec.version!=null&&rec.version<MANIFEST.version)});
+if(!need.length)return true;
+if(ensureBusy){toast("Download already in progress…");return false}
+ensureBusy=true;
+const parts=[];need.forEach(s=>{MANIFEST.subjects.filter(x=>x.name===s).forEach(x=>parts.push(x))});
+const totalBytes=parts.reduce((a,x)=>a+(x.bytes||0),0)||parts.length;
+let doneBytes=0,ok=true;
+try{for(let i=0;i<parts.length;i++){const part=parts[i];
+loadOverlay(label||("Downloading "+need.join(", ")),
+`${part.name} · part ${parts.slice(0,i+1).filter(x=>x.name===part.name).length} of ${parts.filter(x=>x.name===part.name).length} · ${fmtMB(doneBytes)} / ${fmtMB(totalBytes)}`,
+doneBytes/totalBytes*100);
+let list=null,lastErr=null;
+for(let attempt=0;attempt<2&&!list;attempt++){try{const r=await fetch(part.url);
+if(!r.ok)throw new Error("HTTP "+r.status);list=normalizeBank(await r.json())}catch(e){lastErr=e}}
+if(!list){ok=false;toast("Download failed for "+part.name+" — check connection and retry.");break}
+mergeImported(list,"hosted",null,{silent:true});
+doneBytes+=part.bytes||1;
+if(!parts.slice(i+1).some(x=>x.name===part.name)){const m=subjectMeta(part.name);
+S.settings.downloadedSubjects[part.name]={version:MANIFEST.version,bytes:m?m.bytes||0:0,at:Date.now()};save()}}
+}catch(e){ok=false;toast("Download failed: "+e.message)}
+hideLoadOverlay();ensureBusy=false;
+if(ok)toast("Ready: "+need.join(", ")+" ✓");
+return ok}
+const ensureSubject=s=>ensureSubjects([s],"Downloading "+s);
+async function downloadAllSubjects(){if(await ensureSubjects(SUBJECTS,"Downloading all subjects"))render()}
+async function ensureForIds(ids){let missing=ids.filter(id=>!qById(id));
+if(!missing.length)return ids;
+const subs=[...new Set(missing.map(refSubject).filter(Boolean))];
+if(subs.length)await ensureSubjects(subs,"Downloading "+subs.join(", "));
+missing=ids.filter(id=>!qById(id));
+if(missing.length){if(confirm(missing.length+" question(s) belong to subjects that are not downloaded yet. Download the full question bank ("+fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)+") to open them?"))
+await ensureSubjects(SUBJECTS,"Downloading all subjects")}
+return ids.filter(id=>qById(id))}
+async function clearDownloadedBank(){if(!confirm("Remove downloaded questions from this device? Your progress, bookmarks, notes, modules and history will be kept. Subjects can be downloaded again any time."))return;
+Q=[];S.settings.downloadedSubjects={};delete S.settings.bankVersion;save();
+await persistQuestions();toast("Downloaded bank cleared. Progress kept ✓");render()}
 /* ---------- Navigation ---------- */
 const NAV=[["home","🏠","Home"],["qbank","📚","QBank"],["custom","🧩","Custom Modules"],["bookmarks","🔖","Bookmarks"],
 ["incorrect","❌","Incorrect"],["revision","🔁","Revision"],["performance","📊","Performance"],["history","🕘","Test History"],["settings","⚙️","Settings"]];
@@ -132,10 +245,11 @@ function render(){renderNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bo
 revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults};
 (m[view]||vHome)();window.scrollTo(0,0)}
 let bankLoading=false,bankLoadError="";
-function emptyBank(){if(bankLoading)return `<div class="card empty"><div class="big">⏳</div><h2>Loading question bank…</h2><p class="mut">Fetching Anatomy + Physiology questions. First load may take a few seconds.</p></div>`;
-return `<div class="card empty"><div class="big">📥</div><h2>No questions loaded yet</h2>
-<p class="mut">${bankLoadError?esc(bankLoadError):"The hosted question bank could not be loaded. Check your connection and retry."}</p>
-<button class="btn teal" onclick="loadHostedBank(true)">Retry loading questions</button></div>`}
+function emptyBank(){if(manifestLoading&&!MANIFEST)return `<div class="card empty"><div class="big">⏳</div><h2>Loading subject list…</h2><p class="mut">Only a tiny list downloads first — subjects download when you open them.</p></div>`;
+if(!MANIFEST)return `<div class="card empty"><div class="big">📥</div><h2>Subject list unavailable</h2>
+<p class="mut">${esc(manifestError||"Check your connection and retry.")}</p>
+<button class="btn teal" onclick="loadManifest(true)">Retry</button></div>`;
+return ""}
 function statCards(st){return `<div class="grid g4">
 ${[["Attempted",st.attempted],["Total questions",st.total],["Accuracy",st.accuracy+"%"],["Correct",st.correct],
 ["Incorrect",st.incorrect],["Unattempted",st.unattempted],["Bookmarked",st.bookmarked],["Day streak 🔥",streak()]]
@@ -147,7 +261,7 @@ return `<svg viewBox="0 0 ${w} ${h+22}" style="width:100%;max-width:520px" role=
 const bh=Math.round(d.n/max*(h-14));return `<rect x="${i*bw+4}" y="${h-bh}" width="${bw-8}" height="${bh}" rx="4" fill="#0d9488"></rect>
 <text x="${i*bw+bw/2}" y="${h+16}" font-size="10" text-anchor="middle" fill="currentColor">${esc(d.d)}</text>
 <text x="${i*bw+bw/2}" y="${h-bh-4}" font-size="10" text-anchor="middle" fill="currentColor">${d.n}</text>`}).join("")+"</svg>"}
-function vHome(){const st=stats(),wk=weekly(),goal=S.settings.dailyGoal,doneToday=S.daily[today()]||0;
+function vHome(){const st=totalStats(),wk=weekly(),goal=S.settings.dailyGoal,doneToday=S.daily[today()]||0;
 const last=S.history[S.history.length-1];
 $("#app").innerHTML=`<div class="card"><h1>Welcome to CqBANK 👋</h1>
 <p class="mut">Premium QBank for NEET PG · INI-CET · FMGE · UPSC CMS · MBBS — 19 subjects, custom modules, smart revision.</p>
@@ -163,7 +277,7 @@ ${st.total?statCards(st):emptyBank()}
 <div class="bar"><i style="width:${Math.min(100,goal?doneToday/goal*100:0)}%"></i></div>
 <p class="mut small">Change goal in Settings.</p></div>
 <div class="card"><h2>📈 Weekly performance</h2>${barChart(wk)}</div></div>
-<div class="card"><h2>Subject-wise progress</h2>${SUBJECTS.map(s=>{const l=pubQ().filter(q=>q.subject===s),x=stats(l);
+<div class="card"><h2>Subject-wise progress</h2><p class="mut small">${downloadedList().length} of 19 subjects downloaded on this device — subjects download when you open them.</p>${SUBJECTS.map(s=>{const x=subjectStats(s);
 return `<div class="row" style="justify-content:space-between"><span>${ICONS[s]} <b>${esc(s)}</b> <span class="mut small">${x.attempted}/${x.total} · ${x.accuracy}%</span></span></div>
 <div class="bar" style="margin:5px 0 12px"><i style="width:${x.total?x.attempted/x.total*100:0}%"></i></div>`}).join("")}</div>
 <div class="grid g2"><div class="card"><h2>🕘 Recent test history</h2>${S.history.length?S.history.slice(-5).reverse().map(h=>
@@ -171,7 +285,7 @@ return `<div class="row" style="justify-content:space-between"><span>${ICONS[s]}
 <button class="btn grey sm" onclick="go('history')">View all</button></div>
 <div class="card"><h2>⚡ Quick revision</h2><p class="mut">Bookmarked + incorrect + weak-topic questions, ready in one tap.</p>
 <button class="btn teal" onclick="quickRevision()">Start quick revision</button></div></div>
-<div class="card"><h2>🔎 Search QBank</h2><div class="row"><input id="gq" placeholder="Keyword, disease, subject, topic, exam, question ID…" style="flex:1;min-width:200px" value="${esc(searchQ)}">
+<div class="card"><h2>🔎 Search QBank</h2><p class="mut small">Search covers downloaded subjects (${downloadedList().length}/19). ${downloadedList().length<19?`<button class="btn grey sm" onclick="downloadAllSubjects()">⬇️ Download all subjects (${fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)}) for full search</button>`:""}</p><div class="row"><input id="gq" placeholder="Keyword, disease, subject, topic, exam, question ID…" style="flex:1;min-width:200px" value="${esc(searchQ)}">
 <button class="btn" onclick="doSearch()">Search</button></div><div id="gres"></div></div>`;
 if(searchQ)doSearch(true)}
 function doSearch(keep){searchQ=($("#gq")||{}).value||searchQ;const t=searchQ.trim().toLowerCase();const el=$("#gres");if(!el)return;
@@ -179,9 +293,9 @@ if(!t){el.innerHTML="";return}
 const hits=pubQ().filter(q=>[q.text,q.subject,q.topic,q.subtopic,q.exam,q.id].join(" ").toLowerCase().includes(t)).slice(0,30);
 el.innerHTML=hits.length?hits.map(q=>`<p><span class="pill">${esc(q.subject)}</span> ${q.topic?`<span class="pill">${esc(q.topic)}</span>`:""}
  ${esc(q.text.slice(0,160))}… <button class="btn grey sm" onclick="practiceIds(['${q.id}'],'Search practice')">Practice</button></p>`).join("")
-:'<p class="mut">No matching questions.</p>'}
-function quickRevision(){const ids=pubQ().filter(q=>{const p=prog(q.id);
-return S.bookmarks[q.id]||(p&&p.lastResult==="incorrect")}).map(q=>q.id);
+:`<p class="mut">No matching questions in downloaded subjects.${downloadedList().length<19?" Download all subjects from Settings for full-bank search.":""}</p>`}
+function quickRevision(){const ids=[...new Set([...Object.keys(S.bookmarks),
+...Object.entries(S.progress).filter(([,p])=>p&&p.lastResult==="incorrect").map(([id])=>id)])];
 if(!ids.length)return toast("Nothing to revise yet — bookmark or attempt questions first.");
 practiceIds(shuffle(ids).slice(0,25),"Quick Revision")}
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -194,22 +308,29 @@ function vQBankList(){const t=subjFilter.toLowerCase();
 $("#subjList").innerHTML=`<div class="grid g2">`+SUBJECTS.filter(s=>{if(!t)return true;
 if(s.toLowerCase().includes(t))return true;
 return pubQ().some(q=>q.subject===s&&(q.topic||"").toLowerCase().includes(t))}).map(s=>{
-const l=pubQ().filter(q=>q.subject===s),x=stats(l);
-return `<div class="card" style="margin:0"><h2>${ICONS[s]} ${esc(s)}</h2>
+const x=subjectStats(s),dl=isDownloaded(s);
+return `<div class="card" style="margin:0"><h2>${ICONS[s]} ${esc(s)} ${dl?'<span class="pill ok">Downloaded ✓</span>':`<span class="pill">⬇️ ${fmtMB(subjectBytes(s))}</span>`}</h2>
 <p class="mut small">${x.total} questions · ${x.attempted} attempted · ${x.total-x.attempted} remaining · ${x.accuracy}% accuracy</p>
 <div class="bar"><i style="width:${x.total?x.attempted/x.total*100:0}%"></i></div>
-<div class="row" style="margin-top:12px"><button class="btn sm" ${x.total?"":"disabled"} onclick="practiceSubject('${esc(s)}')">▶ Start practice</button>
+<div class="row" style="margin-top:12px"><button class="btn sm" ${x.total?"":"disabled"} onclick="practiceSubject('${esc(s)}')">${dl?"▶ Start practice":"⬇️ Download & practice"}</button>
 <button class="btn grey sm" onclick="exploreTopics('${esc(s)}')">Explore topics</button></div>
-<div id="topics-${hash(s)}"></div></div>`}).join("")+"</div>"+(pubQ().length?"":emptyBank())}
-function exploreTopics(s){const el=document.getElementById("topics-"+hash(s));const topics={};
+<div id="topics-${hash(s)}"></div></div>`}).join("")+"</div>"+emptyBank()}
+async function exploreTopics(s){const el0=document.getElementById("topics-"+hash(s));
+if(el0&&!isDownloaded(s))el0.innerHTML='<p class="mut small">Downloading '+esc(s)+"…</p>";
+if(!await ensureSubject(s)){if(el0)el0.innerHTML='<p class="mut small">Download failed — tap Explore topics to retry.</p>';return}
+const el=document.getElementById("topics-"+hash(s));if(!el)return;const topics={};
 pubQ().filter(q=>q.subject===s).forEach(q=>{const t=q.topic||"General";topics[t]=(topics[t]||0)+1});
 el.innerHTML=Object.keys(topics).length?Object.entries(topics).map(([t,n])=>
 `<p class="row" style="justify-content:space-between"><span>${esc(t)} <span class="mut small">(${n})</span></span>
 <button class="btn grey sm" onclick="practiceTopic('${esc(s)}','${esc(t).replace(/'/g,"\\'")}')">Practice</button></p>`).join("")
-:'<p class="mut small">No topics yet — import questions for this subject.</p>'}
-function practiceSubject(s){practiceIds(pubQ().filter(q=>q.subject===s).map(q=>q.id),s+" Practice")}
-function practiceTopic(s,t){practiceIds(pubQ().filter(q=>q.subject===s&&(q.topic||"General")===t).map(q=>q.id),s+" — "+t)}
-function practiceIds(ids,name){if(!ids.length)return toast("No questions available.");
+:'<p class="mut small">No topics found for this subject.</p>'}
+async function practiceSubject(s){if(!await ensureSubject(s))return;
+practiceIds(pubQ().filter(q=>q.subject===s).map(q=>q.id),s+" Practice")}
+async function practiceTopic(s,t){if(!await ensureSubject(s))return;
+practiceIds(pubQ().filter(q=>q.subject===s&&(q.topic||"General")===t).map(q=>q.id),s+" — "+t)}
+async function practiceIds(ids,name){if(!ids.length)return toast("No questions available.");
+ids=await ensureForIds(ids);
+if(!ids.length)return toast("Questions could not be downloaded — check connection and retry.");
 startSession({name:name||"Practice",ids:ids,mode:"practice",timer:false,duration:0,immediate:true,neg:S.settings.neg,shuffleOpts:false})}
 /* ---------- Custom module builder ---------- */
 const FILTERS=[["all","All questions"],["unattempted","Unattempted"],["attempted","Attempted"],["correct","Correct"],
@@ -241,7 +362,8 @@ const years=[...new Set(pubQ().map(q=>q.year).filter(Boolean))].sort();
 const diffs=[...new Set(pubQ().map(q=>q.difficulty).filter(Boolean))];
 const types=[...new Set(pubQ().map(q=>q.type).filter(Boolean))];
 const m=matching(b);
-$("#app").innerHTML=`<h1>🧩 Custom Module Builder</h1>${pubQ().length?"":emptyBank()}
+const notDl=b.subjects.filter(s=>!isDownloaded(s));
+$("#app").innerHTML=`<h1>🧩 Custom Module Builder</h1>${emptyBank()}
 <div class="card"><h2>1 · Subjects</h2><div class="row"><button class="btn grey sm" onclick="bAllSubj()">Select all 19</button>
 <button class="btn grey sm" onclick="builder.subjects=[];vCustom()">Clear all</button></div><p>
 ${SUBJECTS.map(s=>`<span class="chip ${b.subjects.includes(s)?"on":""}" onclick="bToggle('subjects','${esc(s)}')">${ICONS[s]} ${esc(s)}</span>`).join("")}</p></div>
@@ -249,7 +371,8 @@ ${SUBJECTS.map(s=>`<span class="chip ${b.subjects.includes(s)?"on":""}" onclick=
 oninput="builder.topicSearch=this.value;vCustom()" style="width:100%"><p>
 ${Object.entries(topics).filter(([k])=>k.toLowerCase().includes(b.topicSearch.toLowerCase())).slice(0,200)
 .map(([k,n])=>`<span class="chip ${b.topics.includes(k)?"on":""}" onclick="bToggle('topics','${esc(k).replace(/'/g,"\\'")}')">${esc(k.split("||")[1])} <small>(${n})</small></span>`).join("")
-||'<span class="mut">No topics in imported bank yet.</span>'}</p></div>
+||'<span class="mut">Topics appear after a subject is downloaded.</span>'}</p>
+${notDl.length?`<p class="mut small">Not downloaded yet: ${notDl.map(esc).join(", ")} — they download automatically when you create the module, or <button class="btn grey sm" onclick="ensureSubjects(builder.subjects).then(()=>vCustom())">⬇️ Download selected now</button></p>`:""}</div>
 <div class="card"><h2>3 · Question filter</h2><p>${FILTERS.map(f=>
 `<span class="chip ${b.filter===f[0]?"on":""}" onclick="builder.filter='${f[0]}';vCustom()">${f[1]}</span>`).join("")}</p>
 <h3>Examination</h3><p>${EXAMS.map(e=>`<span class="chip ${b.exams.includes(e)?"on":""}" onclick="bToggle('exams','${e}')">${e}</span>`).join("")}</p>
@@ -262,7 +385,7 @@ ${Object.entries(topics).filter(([k])=>k.toLowerCase().includes(b.topicSearch.to
 <option value="">Any</option>${types.map(y=>`<option ${b.qtype===y?"selected":""}>${esc(y)}</option>`).join("")}</select></label></div>
 <p class="mut small">Year/difficulty/type filters enable only when imported questions carry that metadata.</p></div>
 <div class="card"><h2>4 · Module settings</h2>
-<p><b>Matching questions: ${m.length}</b></p>
+<p><b>Matching questions: ${m.length}</b>${notDl.length?' <span class="mut small">(in downloaded subjects — more will match after the selected subjects download on create)</span>':""}</p>
 <p>${[5,10,15,20,25,36,50,100].map(n=>`<span class="chip ${b.count===n&&!b.customCount?"on":""}"
 onclick="builder.count=${n};builder.customCount='';vCustom()">${n}</span>`).join("")}
 <input type="number" min="1" placeholder="Custom" value="${esc(b.customCount)}" style="width:110px"
@@ -296,16 +419,24 @@ onchange="builder.duration=parseInt(this.value)||30"></label></div>
 :'<p class="mut">No saved modules yet.</p>'}</div>`}
 function bToggle(k,v){const a=builder[k],i=a.indexOf(v);i>=0?a.splice(i,1):a.push(v);vCustom()}
 function bAllSubj(){builder.subjects=SUBJECTS.slice();vCustom()}
-function createModule(start){const b=builder;b.name=($("#bName")||{}).value||b.name;
+async function createModule(start){const b=builder;b.name=($("#bName")||{}).value||b.name;
+let need=b.subjects.slice();
+if(!need.length&&b.topics.length)need=[...new Set(b.topics.map(k=>k.split("||")[0]))];
+if(!need.length){if(downloadedList().length<19&&!confirm("No subject selected — this module uses all 19 subjects. Download the full bank ("+fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)+")? Cancel to pick subjects first."))return;
+need=SUBJECTS.slice()}
+if(!await ensureSubjects(need,"Downloading "+need.join(", ")))return;
 let ids=[...new Set(matching(b).map(q=>q.id))];
 if(b.random)ids=shuffle(ids);
 const want=parseInt(b.customCount)||b.count;ids=ids.slice(0,want);
-if(!ids.length)return toast("No matching questions — import questions or loosen filters.");
-const mod={id:uid(),name:b.name||"Custom Module",ids,mode:b.mode,timer:b.timer,duration:b.duration,
+if(!ids.length)return toast("No matching questions — loosen filters.");
+const mod={id:uid(),name:b.name||"Custom Module",ids,subjects:need,mode:b.mode,timer:b.timer,duration:b.duration,
 immediate:b.mode==="test"?false:b.immediate,neg:b.neg,shuffleOpts:b.shuffleOpts,createdAt:Date.now(),done:false};
 S.modules.push(mod);save();toast("Module saved: "+mod.name);
 if(start)startSession(mod);else vCustom()}
-function startSaved(id){const m=S.modules.find(x=>x.id===id);if(m)startSession(m)}
+async function startSaved(id){const m=S.modules.find(x=>x.id===id);if(!m)return;
+if(m.subjects&&m.subjects.length)await ensureSubjects(m.subjects);
+const ids=await ensureForIds(m.ids);if(ids.length)startSession({...m,ids});
+else toast("Module questions could not be downloaded.")}
 function renameModule(id){const m=S.modules.find(x=>x.id===id),n=prompt("Module name",m.name);
 if(n){m.name=n;save();vCustom()}}
 function dupModule(id){const m=S.modules.find(x=>x.id===id);
@@ -322,7 +453,11 @@ idx:0,answers:{},visited:{},marked:{},submitted:{},optOrder:{}};
 if(mod.shuffleOpts)ids.forEach(id=>{const q=qById(id);att.optOrder[id]=shuffle(q.options.map((_,i)=>i))});
 att.visited[ids[0]]=true;persistSession();view="attempt";render();startTimer()}
 function persistSession(){S.activeSession=att?{...att}:null;save()}
-function resumeSession(){if(!S.activeSession)return;att=S.activeSession;view="attempt";render();startTimer()}
+async function resumeSession(){if(!S.activeSession)return;
+const ids=await ensureForIds(S.activeSession.ids);
+if(!ids.length)return toast("Session questions could not be downloaded.");
+att=S.activeSession;att.ids=ids;att.idx=Math.min(att.idx||0,ids.length-1);
+view="attempt";render();startTimer()}
 function startTimer(){clearInterval(timerInt);if(!att||!att.timer)return;
 timerInt=setInterval(()=>{const el=$("#timer");if(!el||!att)return clearInterval(timerInt);
 const left=att.endsAt-Date.now();if(left<=0){clearInterval(timerInt);toast("Time up — submitting.");finishModule();return}
@@ -384,12 +519,12 @@ if(!att.submitted[q.id]){att.submitted[q.id]=true;recordAnswer(q,att.answers[q.i
 persistSession();vAttempt()}
 function recordAnswer(q,correct){const p=S.progress[q.id]=S.progress[q.id]||{attempts:0,correctCount:0,incorrectCount:0};
 p.attempts++;if(correct){p.correctCount++;p.lastResult="correct"}else{p.incorrectCount++;p.lastResult="incorrect";
-const m=S.incorrectMeta[q.id]=S.incorrectMeta[q.id]||{count:0};m.count++;m.lastAt=Date.now();m.revised=false}
-p.lastAt=Date.now();S.daily[today()]=(S.daily[today()]||0)+1;save()}
+const m=S.incorrectMeta[q.id]=S.incorrectMeta[q.id]||{count:0};m.count++;m.lastAt=Date.now();m.revised=false;m.subject=q.subject}
+p.lastAt=Date.now();p.subject=q.subject;S.daily[today()]=(S.daily[today()]||0)+1;save()}
 function toggleBookmark(id){if(S.bookmarks[id]){if(S.bookmarks[id].note&&!confirm("Remove bookmark? Your note will be removed too."))return;
-delete S.bookmarks[id]}else S.bookmarks[id]={folders:["Important Questions"],note:"",at:Date.now()};
+delete S.bookmarks[id]}else S.bookmarks[id]={folders:["Important Questions"],note:"",at:Date.now(),subject:(qById(id)||{}).subject||refSubject(id)||""};
 save();render()}
-function setNote(id,note){if(!S.bookmarks[id])S.bookmarks[id]={folders:[],note:"",at:Date.now()};
+function setNote(id,note){if(!S.bookmarks[id])S.bookmarks[id]={folders:[],note:"",at:Date.now(),subject:(qById(id)||{}).subject||""};
 S.bookmarks[id].note=note;save();toast("Note saved")}
 function finishModule(){clearInterval(timerInt);
 att.ids.forEach(id=>{if(att.answers[id]!==undefined&&!att.submitted[id]){
@@ -400,7 +535,9 @@ const total=att.ids.length,secs=Math.round((Date.now()-att.startedAt)/1000);
 const result={id:uid(),name:att.name,at:Date.now(),total,correct:cor,incorrect:inc,
 unattempted:total-cor-inc,accuracy:total?Math.round(cor/total*100):0,
 marks:+(cor-inc*(att.neg||0)).toFixed(2),maxMarks:total,neg:att.neg||0,seconds:secs,
-ids:att.ids.slice(),answers:{...att.answers},mode:att.mode};
+ids:att.ids.slice(),answers:{...att.answers},mode:att.mode,
+subjects:[...new Set(att.ids.map(id=>(qById(id)||{}).subject).filter(Boolean))],
+qSubjects:Object.fromEntries(att.ids.map(id=>[id,(qById(id)||{}).subject||""]))};
 S.history.push(result);
 const mod=S.modules.find(m=>m.id===att.moduleId);if(mod)mod.done=true;
 S.activeSession=null;save();att=null;S.lastResult=result;save();view="results";render()}
@@ -410,7 +547,7 @@ const seg=(n,col,off)=>`<circle cx="70" cy="70" r="54" fill="none" stroke="${col
 stroke-dasharray="${n/t*c} ${c}" stroke-dashoffset="${-off/t*c}" transform="rotate(-90 70 70)"/>`;
 return `<svg viewBox="0 0 140 140" style="width:170px">${seg(cor,"#16a34a",0)}${seg(inc,"#dc2626",cor)}${seg(un,"#cbd5e1",cor+inc)}
 <text x="70" y="76" text-anchor="middle" font-size="22" font-weight="800" fill="currentColor">${Math.round(cor/t*100)}%</text></svg>`}
-function breakdown(ids,answers,key){const m={};ids.forEach(id=>{const q=qById(id);if(!q)return;
+function breakdown(ids,answers,key){const m={};ids.forEach(id=>{const q=qById(id);if(!q){const k=key==="subject"?(refSubject(id)||"General"):"General";m[k]=m[k]||{t:0,c:0};m[k].t++;return}
 const k=q[key]||"General";m[k]=m[k]||{t:0,c:0};m[k].t++;if(answers[id]===q.answer)m[k].c++});
 return Object.entries(m).map(([k,v])=>({k,...v,acc:v.t?Math.round(v.c/v.t*100):0})).sort((a,b)=>b.acc-a.acc)}
 function vResults(){const r=S.lastResult;if(!r)return go("home");
@@ -437,20 +574,22 @@ ${subj.map(s=>`<p class="row" style="justify-content:space-between"><span>${esc(
 ${topic.map(t=>`<p class="row" style="justify-content:space-between"><span>${esc(t.k)}</span><span>${t.c}/${t.t} · ${t.acc}%</span></p>`).join("")}</div></div>
 <div id="reviewBox"></div>`}
 function reviewResult(kind){const r=S.lastResult;
-const ids=r.ids.filter(id=>kind==="all"||(kind==="incorrect"&&r.answers[id]!==undefined&&r.answers[id]!==qById(id).answer)
-||(kind==="unattempted"&&r.answers[id]===undefined));
+const ids=r.ids.filter(id=>{const q=qById(id);
+return kind==="all"||(kind==="incorrect"&&r.answers[id]!==undefined&&q&&r.answers[id]!==q.answer)
+||(kind==="unattempted"&&r.answers[id]===undefined)});
 $("#reviewBox").innerHTML=`<div class="card"><h2>Review (${ids.length})</h2>`+(ids.length?ids.map(id=>{const q=qById(id);
+if(!q)return `<p><span class="pill">${esc(refSubject(id)||"Subject")}</span> <span class="mut">Question not downloaded on this device.</span> <button class="btn grey sm" onclick="practiceIds(['${id}'],'Review practice')">⬇️ Download &amp; practice</button></p>`;
 return `<details><summary><span class="pill">${esc(q.subject)}</span> ${esc(q.text.slice(0,130))}…</summary>
 <p>${q.options.map((o,i)=>`<span class="${i===q.answer?"pill ok":r.answers[id]===i?"pill err":"pill"}">${"ABCDE"[i]}. ${esc(o)}</span>`).join("<br>")}</p>
 <p style="white-space:pre-wrap">${esc(q.explanation||"No explanation in source.")}</p></details>`}).join("")
 :'<p class="mut">Nothing in this category. 🎉</p>')+"</div>";
 $("#reviewBox").scrollIntoView({behavior:"smooth"})}
 function revisionFromResult(){const r=S.lastResult;
-const ids=r.ids.filter(id=>r.answers[id]!==qById(id).answer);
+const ids=r.ids.filter(id=>{const q=qById(id);return!q||r.answers[id]!==q.answer});
 if(!ids.length)return toast("No incorrect/unattempted questions — perfect score!");
 practiceIds(ids,"Revision: "+r.name)}
-function vPerformance(){const st=stats();
-const subj=SUBJECTS.map(s=>({k:s,...stats(pubQ().filter(q=>q.subject===s))})).filter(x=>x.total);
+function vPerformance(){const st=totalStats();
+const subj=SUBJECTS.map(s=>({k:s,...subjectStats(s)})).filter(x=>x.total);
 const cal=[];for(let i=27;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);
 const k=d.toISOString().slice(0,10);cal.push({d:d.getDate(),n:S.daily[k]||0})}
 const month={};Object.entries(S.daily).forEach(([k,n])=>{const m=k.slice(0,7);month[m]=(month[m]||0)+n});
@@ -463,7 +602,7 @@ $("#app").innerHTML=`<h1>📊 Performance</h1>${st.total?statCards(st):emptyBank
 <div class="card"><h2>Subject-wise accuracy</h2>${subj.length?subj.map(s=>
 `<p class="row" style="justify-content:space-between"><span>${ICONS[s.k]} ${esc(s.k)}</span><b>${s.accuracy}%</b>
 <span class="mut small">${s.attempted}/${s.total} attempted</span></p><div class="bar"><i style="width:${s.accuracy}%"></i></div>`).join("")
-:'<p class="mut">Import questions and attempt a module to see analytics. Nothing here is fabricated.</p>'}</div>
+:'<p class="mut">Attempt a module to see analytics. Nothing here is fabricated.</p>'}</div>
 <div class="card"><h2>Study activity (last 28 days)</h2><div class="cal">
 ${cal.map(c=>`<div class="${c.n?"hit":""}" title="${c.n} questions">${c.d}</div>`).join("")}</div></div>`}
 function vHistory(){$("#app").innerHTML=`<h1>🕘 Test History</h1><div class="card">
@@ -475,16 +614,19 @@ ${S.history.slice().reverse().map(h=>`<tr><td><b>${esc(h.name)}</b><br><span cla
 :'<p class="mut">No tests yet. Create a custom module to begin.</p>'}</div>`}
 /* ---------- Bookmarks ---------- */
 let bmFilter={folder:"",subject:"",q:""};
-function vBookmarks(){const ids=Object.keys(S.bookmarks).filter(id=>qById(id));
+function vBookmarks(){const allIds=Object.keys(S.bookmarks);
+const ids=allIds.filter(id=>qById(id));const missing=allIds.length-ids.length;
 const list=ids.map(qById).filter(q=>(!bmFilter.folder||(S.bookmarks[q.id].folders||[]).includes(bmFilter.folder))
 &&(!bmFilter.subject||q.subject===bmFilter.subject)
 &&(!bmFilter.q||(q.text+q.topic).toLowerCase().includes(bmFilter.q.toLowerCase())));
-$("#app").innerHTML=`<h1>🔖 Bookmarks (${ids.length})</h1>
+$("#app").innerHTML=`<h1>🔖 Bookmarks (${allIds.length})</h1>
+${missing?`<div class="card"><p class="mut">${missing} bookmarked question(s) are in subjects not downloaded on this device.</p>
+<button class="btn teal sm" onclick="ensureForIds(Object.keys(S.bookmarks)).then(()=>vBookmarks())">⬇️ Download needed subjects</button></div>`:""}
 <div class="card"><div class="row"><input placeholder="Search bookmarks…" value="${esc(bmFilter.q)}"
 oninput="bmFilter.q=this.value;vBookmarks()" style="flex:1;min-width:180px">
 <select onchange="bmFilter.subject=this.value;vBookmarks()"><option value="">All subjects</option>
 ${SUBJECTS.map(s=>`<option ${bmFilter.subject===s?"selected":""}>${esc(s)}</option>`).join("")}</select>
-<button class="btn teal" ${list.length?"":"disabled"} onclick="practiceIds(${JSON.stringify(list.map(q=>q.id))},'Bookmarks Revision')">▶ Module from these</button></div>
+<button class="btn teal" ${list.length?"":"disabled"} onclick="practiceIds(${JSON.stringify(allIds)},'Bookmarks Revision')">▶ Module from these</button></div>
 <p>${["",...S.folders].map(f=>`<span class="chip ${bmFilter.folder===f?"on":""}"
 onclick="bmFilter.folder='${esc(f).replace(/'/g,"\\'")}';vBookmarks()">${f||"All folders"}</span>`).join("")}</p>
 <div class="row"><input id="newFolder" placeholder="New folder name">
@@ -508,14 +650,19 @@ function toggleFolder(id,f){const b=S.bookmarks[id];b.folders=b.folders||[];
 const i=b.folders.indexOf(f);i>=0?b.folders.splice(i,1):b.folders.push(f);save();vBookmarks()}
 /* ---------- Incorrect & revision ---------- */
 function incorrectList(){return pubQ().filter(q=>S.incorrectMeta[q.id]||(prog(q.id)&&prog(q.id).lastResult==="incorrect"))}
-function vIncorrect(){const list=incorrectList();
+function incorrectIds(){return[...new Set([...Object.keys(S.incorrectMeta),
+...Object.entries(S.progress).filter(([,p])=>p&&p.lastResult==="incorrect").map(([id])=>id)])]}
+function vIncorrect(){const list=incorrectList();const allIds=incorrectIds();
+const missing=allIds.length-list.length;
 const bySubj={},byTopic={};list.forEach(q=>{bySubj[q.subject]=(bySubj[q.subject]||0)+1;
 const t=q.topic||"General";byTopic[t]=(byTopic[t]||0)+1});
-$("#app").innerHTML=`<h1>❌ Incorrect Questions (${list.length})</h1>
-<div class="card"><div class="row"><button class="btn" ${list.length?"":"disabled"}
-onclick="practiceIds(${JSON.stringify(list.map(q=>q.id))},'Mistakes Revision')">▶ Reattempt all mistakes</button>
-<button class="btn teal" ${list.length?"":"disabled"}
-onclick="practiceIds(${JSON.stringify(list.filter(q=>!S.incorrectMeta[q.id]?.mastered).map(q=>q.id))},'Unmastered Mistakes')">Module: not mastered</button></div>
+$("#app").innerHTML=`<h1>❌ Incorrect Questions (${allIds.length})</h1>
+${missing?`<div class="card"><p class="mut">${missing} incorrect question(s) are in subjects not downloaded on this device.</p>
+<button class="btn teal sm" onclick="ensureForIds(incorrectIds()).then(()=>vIncorrect())">⬇️ Download needed subjects</button></div>`:""}
+<div class="card"><div class="row"><button class="btn" ${allIds.length?"":"disabled"}
+onclick="practiceIds(${JSON.stringify(allIds)},'Mistakes Revision')">▶ Reattempt all mistakes</button>
+<button class="btn teal" ${allIds.length?"":"disabled"}
+onclick="practiceIds(${JSON.stringify(allIds.filter(id=>!S.incorrectMeta[id]?.mastered))},'Unmastered Mistakes')">Module: not mastered</button></div>
 <p class="mut small">By subject: ${Object.entries(bySubj).map(([k,n])=>esc(k)+" ("+n+")").join(" · ")||"—"}<br>
 By topic: ${Object.entries(byTopic).slice(0,15).map(([k,n])=>esc(k)+" ("+n+")").join(" · ")||"—"}</p></div>
 ${list.length?list.slice().sort((a,b)=>((S.incorrectMeta[b.id]||{}).lastAt||0)-((S.incorrectMeta[a.id]||{}).lastAt||0))
@@ -528,21 +675,23 @@ ${m.mastered?'<span class="pill ok">Mastered</span>':m.revised?'<span class="pil
 <button class="btn grey sm" onclick="markMistake('${q.id}','revised')">Mark revised</button>
 <button class="btn grey sm" onclick="markMistake('${q.id}','mastered')">Mark mastered</button></div></div>`}).join("")
 :'<div class="card empty"><div class="big">🎉</div><p class="mut">No incorrect questions recorded. Attempt a module first.</p></div>'}`}
-function markMistake(id,k){const m=S.incorrectMeta[id]=S.incorrectMeta[id]||{count:1};m[k]=true;save();vIncorrect()}
-function vRevision(){const due=pubQ().filter(q=>{const p=prog(q.id);
-return S.bookmarks[q.id]||(p&&p.lastResult==="incorrect")||(p&&p.lastAt&&Date.now()-p.lastAt>7*864e5)});
-const weak=SUBJECTS.map(s=>({s,...stats(pubQ().filter(q=>q.subject===s))}))
+function markMistake(id,k){const m=S.incorrectMeta[id]=S.incorrectMeta[id]||{count:1};m[k]=true;
+if(!m.subject)m.subject=refSubject(id)||"";save();vIncorrect()}
+function vRevision(){const dueIds=[...new Set([...Object.keys(S.bookmarks),...incorrectIds(),
+...Object.entries(S.progress).filter(([,p])=>p&&p.lastAt&&Date.now()-p.lastAt>7*864e5).map(([id])=>id)])];
+const due=dueIds.map(id=>({id}));
+const weak=SUBJECTS.map(s=>({s,...subjectStats(s)}))
 .filter(x=>x.attempted>=3&&x.accuracy<60).sort((a,b)=>a.accuracy-b.accuracy);
 const daily=shuffle(due.map(q=>q.id)).slice(0,S.settings.dailyGoal);
 $("#app").innerHTML=`<h1>🔁 Daily Revision</h1>
 <div class="grid g3">${[["Due for revision",due.length],["Bookmarked",Object.keys(S.bookmarks).length],
-["Incorrect pending",incorrectList().filter(q=>!S.incorrectMeta[q.id]?.mastered).length],
+["Incorrect pending",incorrectIds().filter(id=>!S.incorrectMeta[id]?.mastered).length],
 ["Today's goal",S.settings.dailyGoal],["Done today",S.daily[today()]||0],["Streak 🔥",streak()]]
 .map(x=>`<div class="card" style="margin:0"><div class="mut small">${x[0]}</div><div class="stat">${x[1]}</div></div>`).join("")}</div>
 <div class="card" style="margin-top:16px"><h2>Personalized daily module</h2>
 <p class="mut">Bookmarked + incorrect + not revised in 7 days, up to your daily goal.</p>
 <button class="btn teal" ${daily.length?"":"disabled"} onclick="practiceIds(${JSON.stringify(daily)},'Daily Revision')">▶ Start (${daily.length} questions)</button>
-${daily.length?"":'<p class="mut">Nothing due — import questions and start practicing.</p>'}</div>
+${daily.length?"":'<p class="mut">Nothing due — start practicing a subject first.</p>'}</div>
 <div class="card"><h2>Weak subjects</h2>${weak.length?weak.map(w=>
 `<p class="row" style="justify-content:space-between"><span>${ICONS[w.s]} ${esc(w.s)}</span><b>${w.accuracy}%</b>
 <button class="btn grey sm" onclick="practiceSubject('${esc(w.s)}')">Practice</button></p>`).join("")
@@ -575,7 +724,16 @@ Everything works locally without it; progress stays in this browser.</p>`}
 <button class="btn grey" onclick="download('cqbank-progress-backup.json',JSON.stringify(S,null,1))">Export progress backup</button>
 <label class="btn grey" style="display:inline-block">Import progress backup
 <input type="file" accept=".json" hidden onchange="importProgress(this)"></label>
-</div><p class="mut small">${Q.length} questions available for practice.</p></div>
+</div><p class="mut small">${manifestTotal()} questions in the full bank · ${Q.length} downloaded on this device.</p></div>
+<div class="card"><h2>⬇️ Downloaded subjects (${downloadedList().length}/19)</h2>
+<p class="mut small">Subjects download when you open them and stay saved for offline practice. Full bank: ${fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)}.</p>
+${SUBJECTS.map(s=>{const dl=isDownloaded(s);return `<p class="row" style="justify-content:space-between">
+<span>${ICONS[s]} <b>${esc(s)}</b> <span class="mut small">${subjectTotal(s)} questions · ${fmtMB(subjectBytes(s))}</span></span>
+${dl?'<span class="pill ok">Downloaded ✓</span>':`<button class="btn grey sm" onclick="ensureSubject('${esc(s)}').then(()=>vSettings())">⬇️ Download</button>`}</p>`}).join("")}
+<div class="row" style="margin-top:12px">
+<button class="btn teal" onclick="downloadAllSubjects().then(()=>vSettings())">⬇️ Download all subjects</button>
+<button class="btn red" onclick="clearDownloadedBank()">Clear downloaded bank</button></div>
+<p class="mut small">Clearing removes downloaded questions only — progress, bookmarks, notes, modules and history are kept.</p></div>
 ${window.__cbqAdmin?`<div class="card"><h2>🛠️ Admin</h2><p class="mut">Import questions, edit bank, review incomplete items.</p><button class="btn" onclick="go('admin')">Open Admin</button></div>`:""}`}
 function importProgress(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);
 if(!d||typeof d!=="object"||!d.progress)throw 0;S=d;save();toast("Progress restored.");render()}
@@ -638,7 +796,8 @@ if(!adminOK){const hasPin=!!S.settings.adminPin;$("#app").innerHTML=`<div class=
 <input id="pinIn" type="password" inputmode="numeric" placeholder="PIN">
 <p><button class="btn" onclick="adminUnlock()">${hasPin?"Unlock":"Set PIN & open"}</button></p></div>`;return}
 const incomplete=Q.filter(q=>q.incomplete);const fb=fbConfig(),fbOverride=!!S.settings.firebaseConfig;
-$("#app").innerHTML=`<h1>🛠️ Admin — Question Bank (${Q.length})</h1>
+$("#app").innerHTML=`<h1>🛠️ Admin — Question Bank (${Q.length} downloaded / ${manifestTotal()} total)</h1>
+<p class="mut small">Admin lists show downloaded subjects only. <button class="btn grey sm" onclick="downloadAllSubjects().then(()=>vAdmin())">⬇️ Download all subjects</button></p>
 <div class="card"><h2>Import questions</h2>
 <p class="mut">Upload subject HTML files (multiple allowed) or a CqBank JSON bank. Existing progress is never overwritten;
 duplicates are detected by question-text hash and skipped.</p>
@@ -730,14 +889,15 @@ explanation:String(q.explanation||""),images:q.images||[],expImages:q.expImages|
 published:q.published!==false})).filter(q=>q.text&&q.options.length>=2)}
 function mergeImported(list,src,report,opts){opts=opts||{};report=report||{imported:0,duplicates:0,failed:0,missingAnswer:0,missingExp:0,missingImg:0,notes:[]};
 const seen=new Set(Q.map(q=>hash(q.text.toLowerCase().replace(/\s+/g," "))));
+const newQs=[];
 list.forEach(q=>{const key=hash(q.text.toLowerCase().replace(/\s+/g," "));
-if(seen.has(key)){report.duplicates++;const ex=qById(key);if(ex&&q.type==="pyq")ex.type="pyq";return}seen.add(key);
+if(seen.has(key)){report.duplicates++;const ex=qById(key);if(ex&&q.type==="pyq"&&ex.type!=="pyq"){ex.type="pyq";newQs.push(ex)}return}seen.add(key);
 q.id=key;q.addedAt=Date.now();q.issues=[];
 if(q.answer<0||q.answer>=q.options.length){q.issues.push("missing answer");report.missingAnswer++;q.answer=0}
 if(!q.explanation){q.issues.push("missing explanation");report.missingExp++}
 if(q.missingImages){report.missingImg+=q.missingImages;q.issues.push(q.missingImages+" missing image(s)")}
-q.incomplete=q.issues.length>0;Q.push(q);report.imported++});
-persistQuestions();lastImport=report;if(!opts.silent){toast(`Imported ${report.imported} questions`);vAdmin()}return report}
+q.incomplete=q.issues.length>0;Q.push(q);newQs.push(q);report.imported++});
+persistQuestions(newQs);lastImport=report;if(!opts.silent){toast(`Imported ${report.imported} questions`);vAdmin()}return report}
 /* Best-effort HTML question parser: common QBank export patterns. */
 function guessSubject(name,text){const hay=(name+" "+text.slice(0,400)).toLowerCase();
 const alias=[["Community Medicine (PSM)",/psm|community|spm/],["Obstetrics and Gynecology",/obg|obstetric|gynae|gyne/],
@@ -833,36 +993,15 @@ year:el.getAttribute("data-year")||(yearM?yearM[1]:""),
 type:images.length?"image":(text.length>220?"clinical":""),
 difficulty:el.getAttribute("data-difficulty")||"",
 text,options,answer,explanation,images,expImages:[],published:true}}
-/* ---------- Hosted bank auto-load ---------- */
-async function loadHostedBank(force){
-  if(bankLoading)return; bankLoading=true; bankLoadError=""; if(view==="home"||view==="qbank")render();
-  try{
-    let urls=DEFAULT_BANK_URLS.slice(),version=null;
-    try{const mr=await fetch(BANK_MANIFEST_URL,{cache:"no-cache"});
-      if(mr.ok){const man=await mr.json();version=man.version;
-        if(Array.isArray(man.subjects)&&man.subjects.length)urls=man.subjects.map(x=>x.url).filter(Boolean);}}catch(e){}
-    const stored=S.settings.bankVersion;
-    if(!force&&Q.length&&version!=null&&stored===version){bankLoading=false;render();return}
-    if(!force&&Q.length&&version==null){bankLoading=false;render();return}
-    let loaded=0,failed=0;
-    for(const url of urls){
-      try{const r=await fetch(url);if(!r.ok)throw new Error("HTTP "+r.status);
-        const list=normalizeBank(await r.json());
-        const rep=mergeImported(list,"hosted",null,{silent:true});loaded+=rep.imported;}
-      catch(e){failed++}}
-    if(failed&&!Q.length)bankLoadError="Could not download the question bank ("+failed+" file(s) failed).";
-    else if(version!=null){S.settings.bankVersion=version;save()}
-    if(loaded)toast("Question bank ready: "+Q.length+" questions");
-  }catch(e){if(!Q.length)bankLoadError="Could not load question bank: "+e.message}
-  bankLoading=false;render();
-}
+/* ---------- Hosted bank: manifest only on first visit ---------- */
+async function loadHostedBank(force){await loadManifest(force);if(force)render()}
 /* ---------- Theme + init ---------- */
 function toggleTheme(){document.body.classList.toggle("dark");
 S.settings.theme=document.body.classList.contains("dark")?"dark":"light";save();
 $("#themeBtn").textContent=document.body.classList.contains("dark")?"☀️":"🌙"}
 $("#themeBtn").addEventListener("click",toggleTheme);
 (async function init(){if(S.settings.theme==="dark"){document.body.classList.add("dark");$("#themeBtn").textContent="☀️"}
-await loadQuestions();render();initFirebase();loadHostedBank(false);
+await loadQuestions();inferDownloaded();render();initFirebase();loadManifest(false);
 $("#syncBadge").textContent="☁️ Login to sync"})();
 </script>
 </body></html>

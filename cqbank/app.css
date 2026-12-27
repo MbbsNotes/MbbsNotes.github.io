@@ -47,5 +47,7 @@ nav.bottom button.on{color:var(--royal);background:rgba(29,78,216,.1)}nav.bottom
 h1{font-size:22px}.stat{font-size:23px}}
 .att{display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start}
 @media(max-width:900px){.att{grid-template-columns:1fr}}
+.loadov{position:fixed;inset:0;background:rgba(10,31,68,.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px}
+.loadov .box{background:var(--card);color:var(--ink);border-radius:16px;padding:22px;max-width:420px;width:100%;box-shadow:var(--sh)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cal div{aspect-ratio:1;border-radius:7px;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:11px}
 .cal div.hit{background:var(--teal);color:#fff;font-weight:700}
