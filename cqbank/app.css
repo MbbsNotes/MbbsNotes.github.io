@@ -75,6 +75,14 @@ min-width:210px;z-index:80;padding:6px;text-align:left}
 padding:11px 12px;border-radius:9px;font-weight:600}
 .dropdown button:hover{background:rgba(29,78,216,.1)}
 @media(max-width:560px){.ddname{display:none}}
+.qbgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:0 0 16px}
+.qbcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:18px 14px;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;transition:transform .15s,box-shadow .15s}
+.qbcard:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(10,31,68,.14)}
+.qbcard .qic{font-size:34px;line-height:1}.qbcard h3{margin:2px 0 0;font-size:17px}
+.qbcard .qst{font-size:12.5px;color:var(--mut);min-height:32px}
+.qbcard .btn{margin-top:auto}
+@media(max-width:1024px){.qbgrid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:640px){.qbgrid{grid-template-columns:repeat(2,1fr);gap:10px}.qbcard{padding:14px 8px}.qbcard .qic{font-size:28px}.qbcard h3{font-size:15px}}
 .ms-hero{background:linear-gradient(135deg,#0a1f44,#14418f 55%,#0d6e8c);color:#fff;border:0}
 .ms-logo{font-size:34px;font-weight:900;letter-spacing:.5px}.ms-logo span{color:#5eead4}
 .ms-white{background:#fff;color:#0a1f44}.ms-ghostw{color:#fff!important;border-color:rgba(255,255,255,.7)!important}

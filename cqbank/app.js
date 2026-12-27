@@ -1,7 +1,7 @@
 /* CqBANK Blogger embed bootstrap: inject app shell into #cqbank-app if standalone shell absent. */
 (function(){if(document.querySelector('#cbq'))return;
 var host=document.querySelector('#cqbank-app')||document.body;
-var wrap=document.createElement('div');wrap.innerHTML='<div id="cbq">\n<header class="top"><div><div class="logo">Cq<span>BANK</span></div><div class="tag">NEET PG · INI-CET · FMGE · UPSC CMS · MBBS</div></div>\n<div class="sp"></div><span id="syncBadge" class="tag"></span><span id="authNav"></span>\n<button class="iconbtn" id="themeBtn" aria-label="Toggle dark mode">🌙</button></header>\n<nav class="side" id="sideNav"></nav>\n<main id="app" aria-live="polite"></main>\n<footer class="mut small" style="text-align:center;padding:18px 0">CqBANK — original branding. Questions belong to their respective sources; import only material you have rights to use.<br><a href="#" onclick="go(\'terms\');return false">Terms</a> · <a href="#" onclick="go(\'privacy\');return false">Privacy</a></footer>\n</div>\n<nav class="bottom" id="botNav"></nav>\n<dialog id="zoomDlg"><img id="zoomImg" alt="Question image enlarged"></dialog>';
+var wrap=document.createElement('div');wrap.innerHTML='<div id="cbq">\n<header class="top"><div><div class="logo">Tonystark <span>Qbank</span></div><div class="tag">NEET PG · INI-CET · FMGE · UPSC CMS · MBBS</div></div>\n<div class="sp"></div><span id="syncBadge" class="tag"></span><span id="authNav"></span>\n<button class="iconbtn" id="themeBtn" aria-label="Toggle dark mode">🌙</button></header>\n<nav class="side" id="sideNav"></nav>\n<main id="app" aria-live="polite"></main>\n<footer class="mut small" style="text-align:center;padding:18px 0">Tonystark Qbank — original branding. Questions belong to their respective sources; import only material you have rights to use.<br><a href="#" onclick="go(\'terms\');return false">Terms</a> · <a href="#" onclick="go(\'privacy\');return false">Privacy</a></footer>\n</div>\n<nav class="bottom" id="botNav"></nav>\n<dialog id="zoomDlg"><img id="zoomImg" alt="Question image enlarged"></dialog>';
 while(wrap.firstChild)host.appendChild(wrap.firstChild);})();
 "use strict";
 /* CqBANK single-file app. No fake questions: bank starts empty, Admin imports real files. */
@@ -170,14 +170,14 @@ async function clearDownloadedBank(){if(!confirm("Remove downloaded questions fr
 Q=[];S.settings.downloadedSubjects={};delete S.settings.bankVersion;save();
 await persistQuestions();toast("Downloaded bank cleared. Progress kept ✓");render()}
 /* ---------- Navigation ---------- */
-const NAV=[["home","🏠","Home"],["live","🏆","Live Quiz"],["qbank","📚","QBank"],["msqbank","🩺","MSqbank"],["custom","🧩","Custom Modules"],["bookmarks","🔖","Bookmarks"],
+const NAV=[["home","🏠","Home"],["live","🏆","Live Quiz"],["qbank","📚","CQBank"],["msqbank","🩺","MSqbank"],["custom","🧩","Custom Modules"],["bookmarks","🔖","Bookmarks"],
 ["incorrect","❌","Incorrect"],["revision","🔁","Revision"],["performance","📊","Performance"],["history","🕘","Test History"],["settings","⚙️","Settings"]];
 function renderNav(){$("#sideNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')">${n[1]} ${n[2]}</button>`).join("");
 $("#botNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')"><span class="ic">${n[1]}</span>${n[2].split(" ")[0]}</button>`).join("")}
 function go(v){if(typeof msTimer!=="undefined"&&msTimer)clearInterval(msTimer);if(lbUnsub){lbUnsub();lbUnsub=null}view=v;att=null;render()}
-function render(){renderNav();renderAuthNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bookmarks:vBookmarks,incorrect:vIncorrect,
+function render(){document.title="Tonystark Qbank — Medical QBank for NEET PG, INI-CET, FMGE, UPSC CMS";renderNav();renderAuthNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bookmarks:vBookmarks,incorrect:vIncorrect,
 revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults,live:vLive,lobby:vLobby,quizAttempt:vQuizAttempt,quizResult:vQuizResult,
-msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy};
+qbsection:vQbSection,msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy};
 (m[view]||vHome)();window.scrollTo(0,0)}
 let bankLoading=false,bankLoadError="";
 function emptyBank(){if(manifestLoading&&!MANIFEST)return `<div class="card empty"><div class="big">⏳</div><h2>Loading subject list…</h2><p class="mut">Only a tiny list downloads first — subjects download when you open them.</p></div>`;
@@ -196,9 +196,28 @@ return `<svg viewBox="0 0 ${w} ${h+22}" style="width:100%;max-width:520px" role=
 const bh=Math.round(d.n/max*(h-14));return `<rect x="${i*bw+4}" y="${h-bh}" width="${bw-8}" height="${bh}" rx="4" fill="#0d9488"></rect>
 <text x="${i*bw+bw/2}" y="${h+16}" font-size="10" text-anchor="middle" fill="currentColor">${esc(d.d)}</text>
 <text x="${i*bw+bw/2}" y="${h-bh-4}" font-size="10" text-anchor="middle" fill="currentColor">${d.n}</text>`}).join("")+"</svg>"}
+/* Tonystark Qbank sections registry — each section independent, ready for
+   future HTML imports (own data/progress namespace per section id). */
+const QBANKS=[
+{id:"cqbank",name:"CQBank",icon:"📚",status:()=>{const t=totalStats().total;return t?t.toLocaleString()+" questions · 19 subjects":"19 subjects"},open:()=>go("qbank")},
+{id:"msqbank",name:"MSqbank",icon:"🩺",status:()=> (typeof MS_MAN!=="undefined"&&MS_MAN)?MS_MAN.total.toLocaleString()+" questions · "+MS_MAN.tests+" tests":"4,068 questions · 203 tests",open:()=>go("msqbank")},
+...["A","B","C","D","E","F","G","H","I","J"].map(L=>({id:L.toLowerCase()+"qbank",name:L+" Qbank",icon:"🧠",empty:true,status:()=>"Coming Soon"}))];
+let curQbank=null;
+function openQbank(id){const q=QBANKS.find(x=>x.id===id);if(!q)return;
+if(q.open)return q.open();curQbank=q;view="qbsection";render()}
+function qbankCardsHtml(){return `<h2 style="margin:4px 0 12px">📂 QBank Sections</h2><div class="qbgrid">`+
+QBANKS.map(q=>`<div class="qbcard" role="button" tabindex="0" aria-label="Open ${q.name}" onclick="openQbank('${q.id}')" onkeydown="if(event.key==='Enter')openQbank('${q.id}')">
+<div class="qic">${q.icon}</div><h3>${q.name}</h3><div class="qst">${q.status()}</div>
+<button class="btn sm ${q.empty?"grey":""}" onclick="event.stopPropagation();openQbank('${q.id}')">${q.empty?"Coming Soon":"Open QBank →"}</button></div>`).join("")+"</div>"}
+function vQbSection(){const q=curQbank||QBANKS[2];
+$("#app").innerHTML=`<div class="card empty"><div class="big">${q.icon}</div><h1>${q.name}</h1>
+<p><span class="pill warn">Coming Soon</span></p>
+<p class="mut">Question bank coming soon.</p>
+<p class="mut small">This section is empty for now and ready for a future question bank import.</p>
+<div class="row" style="justify-content:center;margin-top:14px"><button class="btn grey" onclick="go('home')">← Back to Home</button></div></div>`}
 function vHome(){const st=totalStats(),wk=weekly(),goal=S.settings.dailyGoal,doneToday=S.daily[today()]||0;
 const last=S.history[S.history.length-1];
-$("#app").innerHTML=`<div class="card"><h1>Welcome to CqBANK 👋</h1>
+$("#app").innerHTML=`<div class="card"><h1>Welcome to Tonystark Qbank 👋</h1>
 <p class="mut">Premium QBank for NEET PG · INI-CET · FMGE · UPSC CMS · MBBS — 19 subjects, custom modules, smart revision.</p>
 <div class="row"><button class="btn" onclick="go('custom')">🧩 Create Custom Module</button>
 <button class="btn teal" onclick="go('revision')">🔁 Daily Revision</button>
@@ -206,8 +225,9 @@ $("#app").innerHTML=`<div class="card"><h1>Welcome to CqBANK 👋</h1>
 ${S.activeSession?`<p style="margin-top:14px"><button class="btn" onclick="resumeSession()">▶ Continue last module: ${esc(S.activeSession.name)}</button></p>`:
 last?`<p class="mut" style="margin-top:14px">Last module: <b>${esc(last.name)}</b> — ${last.correct}/${last.total} correct (${last.accuracy}%)</p>`:""}
 </div>
+${qbankCardsHtml()}
 <div id="liveBanner"></div>
-<div class="card ms-hero"><div class="ms-logo">MS<span>qbank</span></div><p style="margin:6px 0 0;opacity:.92">New independent question bank inside CqBank — separate tests, progress & analytics.</p><div class="row" style="margin-top:12px"><button class="btn ms-white" onclick="go('msqbank')">Open MSqbank →</button></div></div>
+<div class="card ms-hero"><div class="ms-logo">MS<span>qbank</span></div><p style="margin:6px 0 0;opacity:.92">Independent question bank inside Tonystark Qbank — separate tests, progress & analytics.</p><div class="row" style="margin-top:12px"><button class="btn ms-white" onclick="go('msqbank')">Open MSqbank →</button></div></div>
 ${st.total?statCards(st):emptyBank()}
 <div class="grid g2" style="margin-top:16px">
 <div class="card"><h2>🎯 Daily goal</h2><p><b>${doneToday}</b> / ${goal} questions today</p>
@@ -238,7 +258,7 @@ practiceIds(shuffle(ids).slice(0,25),"Quick Revision")}
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 /* ---------- QBank subjects ---------- */
 let subjFilter="";
-function vQBank(){$("#app").innerHTML=`<h1>📚 QBank — 19 Subjects</h1>
+function vQBank(){$("#app").innerHTML=`<h1>📚 CQBank — 19 Subjects</h1>
 <div class="row" style="margin-bottom:14px"><input placeholder="Search subject or topic…" style="flex:1;min-width:200px"
 value="${esc(subjFilter)}" oninput="subjFilter=this.value;vQBankList()"></div><div id="subjList"></div>`;vQBankList()}
 function vQBankList(){const t=subjFilter.toLowerCase();
@@ -840,7 +860,7 @@ function showAuthErr(id,msg){const el=document.getElementById(id);
 if(el){el.textContent=msg;el.style.display="block"}toast(msg)}
 function vSignup(){if(window.__cbqUser)return go("dashboard");
 $("#app").innerHTML=`<div class="authwrap"><div class="card">
-<h1>🎓 Create your CqBank account</h1>
+<h1>🎓 Create your Tonystark Qbank account</h1>
 <p class="mut">Free forever. Sync progress, bookmarks and live-quiz ranking across devices.</p>
 ${authErrBox("suErr")}
 <label class="f">Full Name *<input id="suName" placeholder="Your full name" autocomplete="name"></label>
@@ -885,7 +905,7 @@ ${pwField("liPass","Password")}
 <a href="#" onclick="doForgot();return false">Forgot password?</a></p>
 <p><button class="btn" style="width:100%" onclick="doLogin()">Login</button></p>
 <p style="text-align:center">${googleBtn("Continue with Google")}</p>
-<p class="mut" style="text-align:center">New to CqBank?
+<p class="mut" style="text-align:center">New to Tonystark Qbank?
 <a href="#" onclick="go('signup');return false">Create new account</a></p>
 </div></div>`}
 async function doLogin(){if(!window.firebase||!firebase.apps.length)return toast("Firebase still loading…");
@@ -938,15 +958,15 @@ toast("⛔ This account has been deactivated by the admin. Contact support if th
 try{await firebase.auth().signOut()}catch(e){}
 S.profile=null;save();go("login");return null}
 renderAuthNav();return prof}
-function vTerms(){$("#app").innerHTML=`<div class="card"><h1>Terms of Use — CqBank</h1>
-<p class="mut small">Simple, honest terms for students using CqBank.</p>
-<p>1. CqBank is a practice QBank for medical entrance preparation (NEET PG, INI-CET, FMGE, UPSC CMS, MBBS). It is a study aid, not a substitute for standard textbooks or clinical judgement.</p>
+function vTerms(){$("#app").innerHTML=`<div class="card"><h1>Terms of Use — Tonystark Qbank</h1>
+<p class="mut small">Simple, honest terms for students using Tonystark Qbank.</p>
+<p>1. Tonystark Qbank is a practice QBank for medical entrance preparation (NEET PG, INI-CET, FMGE, UPSC CMS, MBBS). It is a study aid, not a substitute for standard textbooks or clinical judgement.</p>
 <p>2. Your account is for your personal use. One scored attempt per student per live quiz; do not share accounts to gain unfair ranking advantage.</p>
 <p>3. Questions belong to their respective sources. Do not copy, resell or redistribute the question bank.</p>
 <p>4. The admin may deactivate accounts that abuse the platform (fake attempts, scraping, harassment).</p>
 <p>5. The service is provided free and "as is"; features and schedules may change. We try to keep quizzes and sync running, but cannot guarantee uninterrupted service.</p>
 <p><button class="btn grey" onclick="go('signup')">← Back to signup</button></p></div>`}
-function vPrivacy(){$("#app").innerHTML=`<div class="card"><h1>Privacy Policy — CqBank</h1>
+function vPrivacy(){$("#app").innerHTML=`<div class="card"><h1>Privacy Policy — Tonystark Qbank</h1>
 <p class="mut small">What we store, and what we never do.</p>
 <p><b>Stored:</b> your name, email, optional mobile number, target exam and preparation year (profile), plus your study progress, bookmarks, modules, test and live-quiz results — so they sync across your devices.</p>
 <p><b>Passwords</b> are handled by Firebase Authentication with secure hashing. We never see or store your password, and admins can never view it.</p>
@@ -1088,7 +1108,7 @@ await u.reauthenticateWithPopup(provider)}}
 async function changePassword(){const u=fbUser();if(!u)return;
 const providers=(u.providerData||[]).map(p=>p.providerId);
 if(!providers.includes("password")){
-if(confirm("You login with Google, so there is no CqBank password. Send a password-set email to "+u.email+" instead?"))
+if(confirm("You login with Google, so there is no Tonystark Qbank password. Send a password-set email to "+u.email+" instead?"))
 doForgotEmail(u.email);return}
 const np=prompt("New password (min 8 characters):");
 if(np===null)return;
@@ -1099,7 +1119,7 @@ async function doForgotEmail(email){try{
 await firebase.auth().sendPasswordResetEmail(email);
 toast("Password reset link sent to "+email)}catch(e){toast(authErrText(e))}}
 async function deleteAccount(){const u=fbUser();if(!u)return;
-if(!confirm("Delete your CqBank account permanently? Profile and cloud progress will be removed. This cannot be undone."))return;
+if(!confirm("Delete your Tonystark Qbank account permanently? Profile and cloud progress will be removed. This cannot be undone."))return;
 if(!confirm("Are you completely sure? Your leaderboard identity and synced progress will be deleted."))return;
 try{await reauth(u);const db=fsDb();
 if(db){try{await db.collection("userProfiles").doc(u.uid).delete()}catch(e){}
@@ -1930,7 +1950,7 @@ const k=p.topic||p.subject||"General";m[k]=m[k]||{topic:k,at:0,cor:0};m[k].at++;
 return Object.values(m).filter(x=>x.at>=3).map(x=>({...x,acc:Math.round(x.cor/x.at*100)}))
 .sort((a,b)=>a.acc-b.acc).slice(0,8)}
 function msHero(){const st=msStats();return `<div class="card ms-hero"><div class="ms-logo">MS<span>qbank</span></div>
-<p style="margin:6px 0 0;opacity:.92">Independent question bank inside CqBank — ${MS_MAN?MS_MAN.total.toLocaleString():"…"} questions · ${MS_MAN?MS_MAN.tests:"…"} tests · own progress, bookmarks & analytics.</p>
+<p style="margin:6px 0 0;opacity:.92">Independent question bank inside Tonystark Qbank — ${MS_MAN?MS_MAN.total.toLocaleString():"…"} questions · ${MS_MAN?MS_MAN.tests:"…"} tests · own progress, bookmarks & analytics.</p>
 <div class="row" style="margin-top:14px">
 <button class="btn ms-white" onclick="msStartPractice()">▶ Start Practice</button>
 ${S.msqbank.active?`<button class="btn teal" onclick="msResume()">↩ Continue Practice</button>`:""}
