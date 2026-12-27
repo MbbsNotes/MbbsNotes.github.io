@@ -1160,7 +1160,7 @@ onclick="toggleUserDisabled('${u.uid}',${!u.disabled})">${u.disabled?"Activate":
    never shown in the UI before the quiz ends, but a technical user could inspect
    the pack file — see README. Leaderboard/results live in Firestore quizResults. */
 const QUIZ_INDEX_URL="https://mbbsnotes.github.io/cqbank/data/quizzes/index.json";
-let QUIZ_INDEX=null,quizIndexErr="",quizCfg={autoEnabled:true,cancelled:[],overrides:{}};
+const QUIZ_PAUSED=true;let QUIZ_INDEX=null,quizIndexErr="",quizCfg={autoEnabled:false,cancelled:[],overrides:{}};
 let lobbyMeta=null,LQ=null,lbUnsub=null,lbRows={},cdInt=null,quizTab="all";
 S.quiz=S.quiz||{};S.quiz.results=S.quiz.results||{};S.quiz.active=S.quiz.active||null;
 if(S.quiz.notify===undefined)S.quiz.notify=true;
@@ -1186,12 +1186,12 @@ QUIZ_INDEX=await r.json();quizIndexErr=""}catch(e){quizIndexErr="Live Quiz sched
 loadQuizConfig();return QUIZ_INDEX}
 async function loadQuizConfig(){const db=fsDb();if(!db)return;
 try{const d=await db.collection("quizConfig").doc("main").get();
-if(d.exists){quizCfg={autoEnabled:true,cancelled:[],overrides:{},...d.data()};
+if(d.exists){quizCfg={autoEnabled:false,cancelled:[],overrides:{},...d.data()};if(QUIZ_PAUSED)quizCfg.autoEnabled=false;
 if(view==="live"||view==="home")render()}}catch(e){/* rules may not be published yet; defaults apply */}}
 async function saveQuizConfig(){const db=fsDb();if(!db)return toast("Firebase not connected.");
 try{await db.collection("quizConfig").doc("main").set(quizCfg);toast("Quiz settings saved ✓")}
 catch(e){toast("Could not save — Firestore rules for quizConfig may not be published yet.")}}
-function nextQuiz(){const now=Date.now();
+function nextQuiz(){if(QUIZ_PAUSED)return null;const now=Date.now();
 return allQuizzes().filter(m=>!m.cancelled&&Date.parse(m.endAt)>now)
 .sort((a,b)=>Date.parse(a.startAt)-Date.parse(b.startAt))[0]||null}
 function quizBannerHtml(){const m=nextQuiz();if(!m)return"";
@@ -1223,7 +1223,7 @@ ${mine?`<br>✅ Your score: <b>${mine.score}/${mine.maxScore}</b> · ${mine.accu
 ${mine?`<button class="btn grey sm" onclick="viewQuizResult('${m.quizId}')">My Result</button>`:""}
 ${st==="ended"&&!mine?`<button class="btn grey sm" onclick="reviewEndedQuiz('${m.quizId}')">Review Qs</button>`:""}
 </div></div>`}
-function quizNotifs(){if(!S.quiz.notify)return[];const out=[],now=Date.now();
+function quizNotifs(){if(QUIZ_PAUSED||!S.quiz.notify)return[];const out=[],now=Date.now();
 allQuizzes().forEach(m=>{if(m.cancelled)return;const st=quizState(m),t=Date.parse(m.startAt)-now;
 if(st==="live")out.push("🔴 "+m.title+" ("+m.subject+") is LIVE now — ends in "+cdText(Date.parse(m.endAt)-now));
 else if(t>0&&t<=15*60000)out.push("⏰ "+m.title+" starts in "+cdText(t));
@@ -1231,7 +1231,7 @@ else if(t>0&&t<=3600000)out.push("📣 "+m.title+" starts in "+cdText(t)+" ("+fm
 else if(m.type==="weekly"&&t>0&&t<=48*3600000)out.push("🏆 Weekly Mega Quiz "+fmtIST(m.startAt)+" — 100Q, all 19 subjects")});
 Object.values(S.quiz.results).forEach(r=>{if(r&&r.quizId)out.push("🏁 Result available: "+r.title+" — "+r.score+"/"+r.maxScore+" marks")});
 return[...new Set(out)].slice(0,6)}
-async function vLive(){$("#app").innerHTML=`<h1>🏆 Live Quiz</h1><div class="card empty"><div class="big">⏳</div><p class="mut">Loading schedule…</p></div>`;
+async function vLive(){if(QUIZ_PAUSED){$("#app").innerHTML=`<h1>🏆 Live Quiz</h1><div class="card empty"><div class="big">⏸️</div><p class="mut">Live Quiz abhi paused hai. Jald hi dobara start hoga.</p></div>`;return}$("#app").innerHTML=`<h1>🏆 Live Quiz</h1><div class="card empty"><div class="big">⏳</div><p class="mut">Loading schedule…</p></div>`;
 await loadQuizIndex();if(view!=="live")return;
 if(!QUIZ_INDEX){$("#app").innerHTML=`<h1>🏆 Live Quiz</h1><div class="card empty"><div class="big">📥</div>
 <p class="mut">${esc(quizIndexErr)}</p><button class="btn teal" onclick="QUIZ_INDEX=null;vLive()">Retry</button></div>`;return}
