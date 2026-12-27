@@ -1,0 +1,10 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>medsynapse - All Tests</title><style>body{font-family:system-ui;background:#111;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0}#s{text-align:center;padding:24px}</style></head><body><div id="s"><h2>medsynapse</h2><p id="m">Loading… 0%</p></div><script>
+(async()=>{try{
+const N=5;let b="";
+for(let i=0;i<N;i++){const r=await fetch("medsynapse/part"+i+".txt?v=1");if(!r.ok)throw new Error("part "+i+" HTTP "+r.status);b+=await r.text();document.getElementById("m").textContent="Loading… "+Math.round((i+1)/N*100)+"%";}
+const bin=atob(b);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+const html=await new Response(stream).text();
+document.open();document.write(html);document.close();
+}catch(e){document.getElementById("m").textContent="Load failed: "+e.message+" — please refresh.";}})();
+</script></body></html>
