@@ -159,16 +159,29 @@ const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 function hash(str){let h=5381;for(let i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))>>>0;return "q"+h.toString(36)}
 const today=()=>new Date().toISOString().slice(0,10);
+/* Resume system (28 Dec 2026): in-progress attempts are keyed per
+   section+mode+test (name/module + ids hash) and kept in a sessions map,
+   so reopening a test resumes it and different tests never overwrite
+   each other. Restart is explicit only. */
+const sessKey=(sec,mode,name,ids,mid)=>sec+"|"+(mode||"practice")+"|"+hash((mid||name||"")+"|"+(ids||[]).join(","));
+const sessDone=s=>s&&s.answers?Object.keys(s.answers).length:0;
+const sessRecent=map=>Object.values(map||{}).filter(x=>x&&x.ids&&x.ids.length).sort((a,b)=>(b.updatedAt||b.startedAt||0)-(a.updatedAt||a.startedAt||0));
+function pruneSessions(map,keepKey){sessRecent(map).slice(30).forEach(x=>{if(x.key!==keepKey)delete map[x.key]})}
+function applySessionDone(map,done){Object.entries(done||{}).forEach(([k,t])=>{if(map[k]&&(map[k].updatedAt||map[k].startedAt||0)<=t)delete map[k]})}
 let S; try{S=JSON.parse(localStorage.getItem(LS))||null}catch(e){S=null}
 if(!S||typeof S!=="object")S={};
 S.progress=S.progress||{};S.bookmarks=S.bookmarks||{};S.folders=S.folders||DEF_FOLDERS.slice();
 S.modules=S.modules||[];S.history=S.history||[];S.daily=S.daily||{};S.settings=S.settings||{};
 S.settings.dailyGoal=S.settings.dailyGoal||50;S.settings.neg=S.settings.neg??0.25;
-S.incorrectMeta=S.incorrectMeta||{};S.activeSession=S.activeSession||null;
+S.incorrectMeta=S.incorrectMeta||{};S.activeSession=S.activeSession||null;S.sessions=S.sessions||{};S.sessionDone=S.sessionDone||{};
 S.settings.downloadedSubjects=S.settings.downloadedSubjects||{};
 /* Bank replaced 28 Dec 2026: purge old-bank progress/cache once, keep MSqbank/settings/profile. */
-if(S.settings.bankGen!==BANK_GEN){S.progress={};S.bookmarks={};S.modules=[];S.history=[];S.daily={};S.incorrectMeta={};S.activeSession=null;S.settings.downloadedSubjects={};S.settings.bankGen=BANK_GEN;
+if(S.settings.bankGen!==BANK_GEN){S.progress={};S.bookmarks={};S.modules=[];S.history=[];S.daily={};S.incorrectMeta={};S.activeSession=null;S.sessions={};S.sessionDone={};S.settings.downloadedSubjects={};S.settings.bankGen=BANK_GEN;
 try{localStorage.removeItem("cbqbank_manifest");localStorage.removeItem("cbqbank_questions");localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
+/* Migrate legacy single activeSession into the sessions map. */
+if(S.activeSession&&S.activeSession.ids){const a=S.activeSession;a.key=a.key||sessKey("cq",a.mode,a.name,a.ids,a.moduleId);a.updatedAt=a.updatedAt||a.startedAt||Date.now();if(!S.sessions[a.key]||a.updatedAt>(S.sessions[a.key].updatedAt||0))S.sessions[a.key]=a;S.activeSession=S.sessions[a.key]}
+applySessionDone(S.sessions,S.sessionDone);
+if(!S.activeSession||!S.sessions[S.activeSession.key])S.activeSession=sessRecent(S.sessions)[0]||null;
 function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){toast("Storage full — export a backup from Settings.")} if(window.__cbqSync)window.__cbqSync();}
 let Q=[]; /* questions in memory; persisted in IndexedDB */
 let view="home", att=null, builder=null, adminOK=false, lastImport=null, searchQ="";
@@ -390,7 +403,7 @@ $("#app").innerHTML=`<div class="card"><h1>Welcome to Tonystark Qbank 👋</h1>
 <div class="row"><button class="btn" onclick="go('custom')">🧩 Create Custom Module</button>
 <button class="btn teal" onclick="go('revision')">🔁 Daily Revision</button>
 <button class="btn ghost" onclick="go('qbank')">📚 Browse Subjects</button></div>
-${S.activeSession&&isAuthed()?`<p style="margin-top:14px"><button class="btn" onclick="resumeSession()">▶ Continue last module: ${esc(S.activeSession.name)}</button></p>`:
+${S.activeSession&&isAuthed()?`<p style="margin-top:14px"><button class="btn" onclick="resumeSession()">▶ Continue last module: ${esc(S.activeSession.name)} (${sessDone(S.activeSession)}/${S.activeSession.ids.length} attempted)</button></p>`:
 last?`<p class="mut" style="margin-top:14px">Last module: <b>${esc(last.name)}</b> — ${last.correct}/${last.total} correct (${last.accuracy}%)</p>`:""}
 </div>
 ${qbankCardsHtml()}
@@ -426,18 +439,24 @@ practiceIds(shuffle(ids).slice(0,25),"Quick Revision")}
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 /* ---------- QBank subjects ---------- */
 let subjFilter="";
-function vQBank(){$("#app").innerHTML=`<h1>📚 CQBank — ${SUBJECTS.length} Sections · 325 Tests</h1>
+function cqSessionFor(name,mode){return sessRecent(S.sessions).find(x=>x.name===name&&(x.mode||"practice")===(mode||"practice"))||null}
+function cqContinueHtml(){const list=sessRecent(S.sessions).slice(0,5);if(!list.length)return"";
+return `<div class="card"><h2>▶ Continue where you left</h2>${list.map(x=>`<p class="row" style="justify-content:space-between"><span><b>${esc(x.name)}</b> <span class="mut small">${sessDone(x)}/${x.ids.length} attempted · ${x.mode==="test"?"Exam":"Practice"}</span></span><span class="row"><button class="btn sm" onclick="resumeSession('${x.key}')">Continue</button><button class="btn grey sm" onclick="restartSession('${x.key}')">Restart</button></span></p>`).join("")}</div>`}
+function moduleBtnHtml(mod){const x=sessRecent(S.sessions).find(y=>y.moduleId===mod.id);
+return x?`<button class="btn sm" onclick="resumeSession('${x.key}')">▶ Continue (${sessDone(x)}/${x.ids.length})</button><button class="btn grey sm" onclick="restartSession('${x.key}')">Restart</button>`
+:`<button class="btn sm" onclick="startSaved('${mod.id}')">${mod.done?"Reattempt":"Resume / Start"}</button>`}
+function vQBank(){$("#app").innerHTML=`<h1>📚 CQBank — ${SUBJECTS.length} Sections · 325 Tests</h1>${cqContinueHtml()}
 <div class="row" style="margin-bottom:14px"><input placeholder="Search subject or topic…" style="flex:1;min-width:200px"
 value="${esc(subjFilter)}" oninput="subjFilter=this.value;vQBankList()"></div><div id="subjList"></div>`;vQBankList()}
 function vQBankList(){const t=subjFilter.toLowerCase();
 $("#subjList").innerHTML=`<div class="grid g2">`+SUBJECTS.filter(s=>{if(!t)return true;
 if(s.toLowerCase().includes(t))return true;
 return pubQ().some(q=>q.subject===s&&(q.topic||"").toLowerCase().includes(t))}).map(s=>{
-const x=subjectStats(s),dl=isDownloaded(s);
+const x=subjectStats(s),dl=isDownloaded(s),ps=cqSessionFor(s+" Practice","practice");
 return `<div class="card" style="margin:0"><h2>${ICONS[s]} ${esc(s)} ${dl?'<span class="pill ok">Downloaded ✓</span>':`<span class="pill">⬇️ ${fmtMB(subjectBytes(s))}</span>`}</h2>
 <p class="mut small">${x.total} questions · ${x.attempted} attempted · ${x.total-x.attempted} remaining · ${x.accuracy}% accuracy</p>
 <div class="bar"><i style="width:${x.total?x.attempted/x.total*100:0}%"></i></div>
-<div class="row" style="margin-top:12px"><button class="btn sm" ${x.total?"":"disabled"} onclick="practiceSubject('${esc(s)}')">${dl?"▶ Start practice":"⬇️ Download & practice"}</button>
+<div class="row" style="margin-top:12px">${ps?`<button class="btn sm" onclick="practiceSubject('${esc(s)}')">▶ Continue (${sessDone(ps)}/${ps.ids.length} attempted)</button><button class="btn grey sm" onclick="restartSession('${ps.key}')">Restart</button>`:`<button class="btn sm" ${x.total?"":"disabled"} onclick="practiceSubject('${esc(s)}')">${dl?"▶ Start practice":"⬇️ Download & practice"}</button>`}
 <button class="btn grey sm" onclick="exploreTopics('${esc(s)}')">Explore tests</button></div>
 <div id="topics-${hash(s)}"></div></div>`}).join("")+"</div>"+emptyBank()}
 async function exploreTopics(s){const el0=document.getElementById("topics-"+hash(s));
@@ -445,9 +464,9 @@ if(el0&&!isDownloaded(s))el0.innerHTML='<p class="mut small">Downloading '+esc(s
 if(!await ensureSubject(s)){if(el0)el0.innerHTML='<p class="mut small">Download failed — tap Explore topics to retry.</p>';return}
 const el=document.getElementById("topics-"+hash(s));if(!el)return;const topics={};
 pubQ().filter(q=>q.subject===s).forEach(q=>{const t=q.topic||"General";topics[t]=(topics[t]||0)+1});
-el.innerHTML=Object.keys(topics).length?Object.entries(topics).map(([t,n])=>
-`<p class="row" style="justify-content:space-between"><span>${esc(t)} <span class="mut small">(${n})</span></span>
-<button class="btn grey sm" onclick="practiceTopic('${esc(s)}','${esc(t).replace(/'/g,"\\'")}')">Practice</button> <button class="btn sm" onclick="examTopic('${esc(s)}','${esc(t).replace(/'/g,"\\'")}')">Exam</button></p>`).join("")
+el.innerHTML=Object.keys(topics).length?Object.entries(topics).map(([t,n])=>{const pp=cqSessionFor(s+" — "+t,"practice"),ee=cqSessionFor(s+" — "+t+" (Exam)","test");
+return `<p class="row" style="justify-content:space-between"><span>${esc(t)} <span class="mut small">(${n})</span></span>
+<span class="row">${pp?`<button class="btn sm" onclick="practiceTopic('${esc(s)}','${esc(t).replace(/'/g,"\\'")}')">▶ Continue (${sessDone(pp)}/${pp.ids.length})</button><button class="btn grey sm" onclick="restartSession('${pp.key}')">Restart</button>`:`<button class="btn grey sm" onclick="practiceTopic('${esc(s)}','${esc(t).replace(/'/g,"\\'")}')">Practice</button>`} ${ee?`<button class="btn sm" onclick="examTopic('${esc(s)}','${esc(t).replace(/'/g,"\\'")}')">▶ Continue Exam (${sessDone(ee)}/${ee.ids.length})</button><button class="btn grey sm" onclick="restartSession('${ee.key}')">Restart</button>`:`<button class="btn sm" onclick="examTopic('${esc(s)}','${esc(t).replace(/'/g,"\\'")}')">Exam</button>`}</span></p>`}).join("")
 :'<p class="mut small">No topics found for this subject.</p>'}
 async function practiceSubject(s){if(!await ensureSubject(s))return;
 practiceIds(pubQ().filter(q=>q.subject===s).map(q=>q.id),s+" Practice")}
@@ -541,7 +560,7 @@ onchange="builder.duration=parseInt(this.value)||30"></label></div>
 <div class="card"><h2>Saved modules</h2>${S.modules.length?S.modules.map(mod=>`
 <p class="row" style="justify-content:space-between"><span><b>${esc(mod.name)}</b>
 <span class="mut small">${mod.ids.length} Q · ${mod.mode}${mod.done?" · completed":""}</span></span>
-<span class="row"><button class="btn sm" onclick="startSaved('${mod.id}')">${mod.done?"Reattempt":"Resume / Start"}</button>
+<span class="row">${moduleBtnHtml(mod)}
 <button class="btn grey sm" onclick="renameModule('${mod.id}')">Rename</button>
 <button class="btn grey sm" onclick="dupModule('${mod.id}')">Duplicate</button>
 <button class="btn red sm" onclick="delModule('${mod.id}')">Delete</button></span></p>`).join("")
@@ -573,20 +592,52 @@ S.modules.push({...m,id:uid(),name:m.name+" (copy)",done:false});save();vCustom(
 function delModule(id){if(confirm("Delete this saved module?")){S.modules=S.modules.filter(x=>x.id!==id);save();vCustom()}}
 /* ---------- Attempt interface ---------- */
 let timerInt=null;
-function startSession(mod){const ids=mod.ids.filter(id=>qById(id));
+function findCqSession(mod,ids){S.sessions=S.sessions||{};
+const key=sessKey("cq",mod.mode,mod.name,ids,mod.id);
+if(S.sessions[key])return S.sessions[key];
+return sessRecent(S.sessions).find(x=>(mod.id&&x.moduleId===mod.id)||(x.name===mod.name&&(x.mode||"practice")===(mod.mode||"practice")))||null}
+function startSession(mod,opts){opts=opts||{};const ids=mod.ids.filter(id=>qById(id));
 if(!ids.length)return toast("Questions for this module are no longer in the bank.");
-att={moduleId:mod.id||null,name:mod.name,ids,mode:mod.mode||"practice",neg:mod.neg??S.settings.neg,
+const existing=opts.restart?null:findCqSession(mod,ids);
+if(existing&&(sessDone(existing)>0||(existing.idx||0)>0)){
+att={...existing};att.ids=existing.ids.filter(id=>qById(id));if(!att.ids.length)att.ids=ids;
+att.answers=att.answers||{};att.visited=att.visited||{};att.marked=att.marked||{};
+att.submitted=att.submitted||{};att.optOrder=att.optOrder||{};
+att.idx=Math.min(att.idx||0,att.ids.length-1);att.visited[att.ids[att.idx]]=true;
+persistSession();view="attempt";render();startTimer();checkSessionExpiry();return}
+if(existing)delete S.sessions[existing.key];
+att={key:sessKey("cq",mod.mode,mod.name,ids,mod.id),moduleId:mod.id||null,name:mod.name,ids,
+mode:mod.mode||"practice",neg:mod.neg??S.settings.neg,
 immediate:mod.mode==="test"?false:mod.immediate!==false,timer:!!mod.timer,
-endsAt:mod.timer?Date.now()+(mod.duration||30)*60000:null,startedAt:Date.now(),
+durationMin:mod.duration||30,shuffleOpts:!!mod.shuffleOpts,
+endsAt:mod.timer?Date.now()+(mod.duration||30)*60000:null,startedAt:Date.now(),updatedAt:Date.now(),
 idx:0,answers:{},visited:{},marked:{},submitted:{},optOrder:{}};
 if(mod.shuffleOpts)ids.forEach(id=>{const q=qById(id);att.optOrder[id]=shuffle(q.options.map((_,i)=>i))});
 att.visited[ids[0]]=true;persistSession();view="attempt";render();startTimer()}
-function persistSession(){S.activeSession=att?{...att}:null;save()}
-async function resumeSession(){if(!canAccessQbank())return go("qbank");if(!S.activeSession)return;
-const ids=await ensureForIds(S.activeSession.ids);
+function persistSession(){if(!att){save();return}S.sessions=S.sessions||{};
+att.key=att.key||sessKey("cq",att.mode,att.name,att.ids,att.moduleId);att.updatedAt=Date.now();
+S.sessions[att.key]={...att};S.activeSession=S.sessions[att.key];
+pruneSessions(S.sessions,att.key);save()}
+function checkSessionExpiry(){if(att&&att.timer&&att.endsAt&&att.endsAt<=Date.now()){
+clearInterval(timerInt);toast("Exam time over — submitting your saved attempt.");finishModule()}}
+async function resumeSession(key){if(!canAccessQbank())return go("qbank");S.sessions=S.sessions||{};
+const target=(key&&S.sessions[key])||S.activeSession;if(!target)return;
+const ids=await ensureForIds(target.ids);
 if(!ids.length)return toast("Session questions could not be downloaded.");
-att=S.activeSession;att.ids=ids;att.idx=Math.min(att.idx||0,ids.length-1);
-view="attempt";render();startTimer()}
+att={...target};att.ids=ids;att.answers=att.answers||{};att.visited=att.visited||{};
+att.marked=att.marked||{};att.submitted=att.submitted||{};att.optOrder=att.optOrder||{};
+att.key=att.key||sessKey("cq",att.mode,att.name,att.ids,att.moduleId);
+att.idx=Math.min(att.idx||0,ids.length-1);att.visited[ids[att.idx]]=true;
+persistSession();view="attempt";render();startTimer();checkSessionExpiry()}
+async function restartSession(key){S.sessions=S.sessions||{};const t=S.sessions[key];if(!t)return;
+if(!confirm("Restart \""+t.name+"\" from the beginning? Your saved attempt for this test will be cleared."))return;
+delete S.sessions[key];
+if(S.activeSession&&S.activeSession.key===key)S.activeSession=sessRecent(S.sessions)[0]||null;
+save();const ids=await ensureForIds(t.ids);
+if(!ids.length)return toast("Questions could not be downloaded — check connection and retry.");
+startSession({id:t.moduleId||null,name:t.name,ids,mode:t.mode,timer:t.timer,
+duration:t.durationMin||(t.endsAt&&t.startedAt?Math.max(1,Math.round((t.endsAt-t.startedAt)/60000)):30),
+immediate:t.immediate,neg:t.neg,shuffleOpts:t.shuffleOpts},{restart:true})}
 function startTimer(){clearInterval(timerInt);if(!att||!att.timer)return;
 timerInt=setInterval(()=>{const el=$("#timer");if(!el||!att)return clearInterval(timerInt);
 const left=att.endsAt-Date.now();if(left<=0){clearInterval(timerInt);toast("Time up — submitting.");finishModule();return}
@@ -689,7 +740,10 @@ subjects:[...new Set(att.ids.map(id=>(qById(id)||{}).subject).filter(Boolean))],
 qSubjects:Object.fromEntries(att.ids.map(id=>[id,(qById(id)||{}).subject||""]))};
 S.history.push(result);
 const mod=S.modules.find(m=>m.id===att.moduleId);if(mod)mod.done=true;
-S.activeSession=null;save();att=null;S.lastResult=result;save();view="results";render()}
+S.sessions=S.sessions||{};S.sessionDone=S.sessionDone||{};
+if(att.key){delete S.sessions[att.key];S.sessionDone[att.key]=Date.now()}
+if(!S.activeSession||S.activeSession.key===att.key)S.activeSession=sessRecent(S.sessions)[0]||null;
+att=null;S.lastResult=result;save();view="results";render()}
 /* ---------- Results & analytics ---------- */
 function donut(cor,inc,un){const t=Math.max(1,cor+inc+un),c=2*Math.PI*54;
 const seg=(n,col,off)=>`<circle cx="70" cy="70" r="54" fill="none" stroke="${col}" stroke-width="20"
@@ -900,8 +954,10 @@ catch(e){toast("Paste a valid Firebase config JSON.")}}
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");
 s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
 /* Merge cloud data into local without wiping anything: union + newer-wins. */
-function mergeCloud(d){if(!d)return;const sameBank=d.bankGen===BANK_GEN;if(sameBank){
+function mergeCloud(d){if(!d)return;const sameBank=d.bankGen===BANK_GEN;
 const newer=(a,b)=>((b&&b.lastAt)||0)>((a&&a.lastAt)||0)?b:a;
+const newerSess=(a,b)=>((b&&(b.updatedAt||b.startedAt))||0)>((a&&(a.updatedAt||a.startedAt))||0)?b:a;
+if(sameBank){
 Object.entries(d.progress||{}).forEach(([id,v])=>{S.progress[id]=newer(S.progress[id],v)});
 Object.entries(d.bookmarks||{}).forEach(([id,v])=>{const l=S.bookmarks[id];
 if(!l)S.bookmarks[id]=v;else S.bookmarks[id]={...newer(l,v),
@@ -914,12 +970,25 @@ const histIds=new Set(S.history.map(h=>h.id));
 (d.history||[]).forEach(h=>{if(!histIds.has(h.id))S.history.push(h)});
 S.history.sort((a,b)=>(a.at||0)-(b.at||0));
 Object.entries(d.daily||{}).forEach(([k,v])=>{S.daily[k]=Math.max(S.daily[k]||0,v||0)});
+S.sessions=S.sessions||{};S.sessionDone=S.sessionDone||{};
+if(S.activeSession&&S.activeSession.ids){const a=S.activeSession;a.key=a.key||sessKey("cq",a.mode,a.name,a.ids,a.moduleId);S.sessions[a.key]=newerSess(S.sessions[a.key],a)}
+Object.entries(d.sessions||{}).forEach(([k,v])=>{if(v&&v.ids)S.sessions[k]=newerSess(S.sessions[k],v)});
+if(d.activeSession&&d.activeSession.ids){const a=d.activeSession;a.key=a.key||sessKey("cq",a.mode,a.name,a.ids,a.moduleId);S.sessions[a.key]=newerSess(S.sessions[a.key],a)}
+Object.entries(d.sessionDone||{}).forEach(([k,t])=>{S.sessionDone[k]=Math.max(S.sessionDone[k]||0,t||0)});
+applySessionDone(S.sessions,S.sessionDone);
+S.activeSession=sessRecent(S.sessions)[0]||null;
 }if(d.msqbank){S.msqbank=S.msqbank||{progress:{},bookmarks:{},history:[],active:null,reports:{},overrides:{},deleted:{},downloaded:{}};
 Object.entries(d.msqbank.progress||{}).forEach(([id,v])=>{S.msqbank.progress[id]=newer(S.msqbank.progress[id],v)});
 Object.entries(d.msqbank.bookmarks||{}).forEach(([id,v])=>{if(!S.msqbank.bookmarks[id])S.msqbank.bookmarks[id]=v});
 const mh=new Set(S.msqbank.history.map(h=>h.id));(d.msqbank.history||[]).forEach(h=>{if(!mh.has(h.id))S.msqbank.history.push(h)});
 S.msqbank.history.sort((a,b)=>(a.at||0)-(b.at||0));
-if(!S.msqbank.active&&d.msqbank.active)S.msqbank.active=d.msqbank.active}
+S.msqbank.sessions=S.msqbank.sessions||{};S.msqbank.sessionDone=S.msqbank.sessionDone||{};
+if(S.msqbank.active&&S.msqbank.active.ids){const a=S.msqbank.active;a.key=a.key||sessKey("ms",a.mode,a.name,a.ids);S.msqbank.sessions[a.key]=newerSess(S.msqbank.sessions[a.key],a)}
+Object.entries(d.msqbank.sessions||{}).forEach(([k,v])=>{if(v&&v.ids)S.msqbank.sessions[k]=newerSess(S.msqbank.sessions[k],v)});
+if(d.msqbank.active&&d.msqbank.active.ids){const a=d.msqbank.active;a.key=a.key||sessKey("ms",a.mode,a.name,a.ids);S.msqbank.sessions[a.key]=newerSess(S.msqbank.sessions[a.key],a)}
+Object.entries(d.msqbank.sessionDone||{}).forEach(([k,t])=>{S.msqbank.sessionDone[k]=Math.max(S.msqbank.sessionDone[k]||0,t||0)});
+applySessionDone(S.msqbank.sessions,S.msqbank.sessionDone);
+S.msqbank.active=sessRecent(S.msqbank.sessions)[0]||null}
 if(sameBank)Object.entries(d.incorrectMeta||{}).forEach(([id,v])=>{const l=S.incorrectMeta[id];
 S.incorrectMeta[id]=l?{...newer(l,v),count:Math.max(l.count||0,v.count||0),
 revised:!!(l.revised||v.revised),mastered:!!(l.mastered||v.mastered)}:v})}
@@ -950,9 +1019,9 @@ renderAuthNav();
 loadQuizConfig();if(["settings","dashboard","profile","login","signup"].includes(view))render();
 if(view==="live"||view==="lobby")render()});
 let syncT=null;window.__cbqSync=()=>{const u=firebase.auth().currentUser;if(!u)return;
-clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank}=S;
+clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,sessions,activeSession,sessionDone}=S;
 firebase.firestore().collection("cqbankUsers").doc(u.uid)
-.set({progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,bankGen:BANK_GEN,updatedAt:Date.now()},{merge:true})
+.set({progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,sessions:sessions||{},activeSession:activeSession||null,sessionDone:sessionDone||{},bankGen:BANK_GEN,updatedAt:Date.now()},{merge:true})
 .catch(e=>console.warn(e))},3000)}}
 catch(e){$("#syncBadge").textContent="Local mode (sync unavailable)";console.warn(e)}}
 async function fbAuth(kind){if(!window.firebase)return toast("Firebase still loading…");
@@ -1211,7 +1280,7 @@ ${u?`<div class="row"><button class="btn grey sm" onclick="go('profile')">⚙️
 :`<div class="row"><button class="btn sm" onclick="go('login')">Login</button>
 <button class="btn teal sm" onclick="go('signup')">Create Account</button></div>`}
 </div><p style="margin-top:14px">
-${S.activeSession?`<button class="btn" onclick="resumeSession()">▶ Continue Practice: ${esc(S.activeSession.name)}</button>`
+${S.activeSession?`<button class="btn" onclick="resumeSession()">▶ Continue Practice: ${esc(S.activeSession.name)} (${sessDone(S.activeSession)}/${S.activeSession.ids.length} attempted)</button>`
 :`<button class="btn" onclick="go('qbank')">▶ Continue Practice</button>`}
 <button class="btn teal" onclick="go('live')">🏆 Live Quiz</button>
 <button class="btn ghost" onclick="go('custom')">🧩 Custom Module</button></p></div>
@@ -2175,6 +2244,10 @@ const MS_MANIFEST_URL="https://mbbsnotes.github.io/cqbank/data/msqbank/manifest.
 S.msqbank=S.msqbank||{progress:{},bookmarks:{},history:[],active:null,reports:{},overrides:{},deleted:{},downloaded:{}};
 ["progress","bookmarks","reports","overrides","deleted","downloaded"].forEach(k=>S.msqbank[k]=S.msqbank[k]||{});
 S.msqbank.history=S.msqbank.history||[];
+S.msqbank.sessions=S.msqbank.sessions||{};S.msqbank.sessionDone=S.msqbank.sessionDone||{};
+if(S.msqbank.active&&S.msqbank.active.ids){const a=S.msqbank.active;a.key=a.key||sessKey("ms",a.mode,a.name,a.ids);a.updatedAt=a.updatedAt||a.startedAt||Date.now();if(!S.msqbank.sessions[a.key]||a.updatedAt>(S.msqbank.sessions[a.key].updatedAt||0))S.msqbank.sessions[a.key]=a;S.msqbank.active=S.msqbank.sessions[a.key]}
+applySessionDone(S.msqbank.sessions,S.msqbank.sessionDone);
+if(!S.msqbank.active||!S.msqbank.sessions[S.msqbank.active.key])S.msqbank.active=sessRecent(S.msqbank.sessions)[0]||null;
 let MS_MAN=null,MS_Q={},MS_LOADED={},msTab="dash",msAtt=null,msTimer=null,msCustomSel={subjects:new Set(),cats:new Set(),tests:new Set(),filter:"all",count:20,mode:"practice",timerMin:0};
 try{MS_MAN=JSON.parse(localStorage.getItem("msqbank_manifest_v2")||"null")}catch(e){}
 function msSave(){save()}
@@ -2225,11 +2298,14 @@ function msWeakTopics(){const m={};Object.values(S.msqbank.progress).forEach(p=>
 const k=p.topic||p.subject||"General";m[k]=m[k]||{topic:k,at:0,cor:0};m[k].at++;if(p.lastResult==="correct")m[k].cor++});
 return Object.values(m).filter(x=>x.at>=3).map(x=>({...x,acc:Math.round(x.cor/x.at*100)}))
 .sort((a,b)=>a.acc-b.acc).slice(0,8)}
+function msSessionFor(name,mode){return sessRecent(S.msqbank.sessions).find(x=>x.name===name&&(x.mode||"practice")===(mode||"practice"))||null}
+function msContinueHtml(){const list=sessRecent(S.msqbank.sessions).slice(0,5);if(!list.length)return"";
+return `<div class="card"><h2>▶ Continue where you left</h2>${list.map(x=>`<p class="row" style="justify-content:space-between"><span><b>${esc(x.name)}</b> <span class="mut small">${sessDone(x)}/${x.ids.length} attempted · ${x.mode==="exam"?"Exam":"Practice"}</span></span><span class="row"><button class="btn sm" onclick="msResume('${x.key}')">Continue</button><button class="btn grey sm" onclick="msRestart('${x.key}')">Restart</button></span></p>`).join("")}</div>`}
 function msHero(){const st=msStats();return `<div class="card ms-hero"><div class="ms-logo">MS<span>qbank</span></div>
 <p style="margin:6px 0 0;opacity:.92">Independent question bank inside Tonystark Qbank — ${MS_MAN?MS_MAN.total.toLocaleString():"…"} questions · ${MS_MAN?MS_MAN.tests:"…"} tests · own progress, bookmarks & analytics.</p>
 <div class="row" style="margin-top:14px">
 <button class="btn ms-white" onclick="msStartPractice()">▶ Start Practice</button>
-${S.msqbank.active?`<button class="btn teal" onclick="msResume()">↩ Continue Practice</button>`:""}
+${S.msqbank.active?`<button class="btn teal" onclick="msResume()">↩ Continue: ${esc(S.msqbank.active.name)} (${sessDone(S.msqbank.active)}/${S.msqbank.active.ids.length})</button>`:""}
 <button class="btn ghost ms-ghostw" onclick="msTab='custom';vMsqbank()">🧩 Custom Module</button>
 <button class="btn ghost ms-ghostw" onclick="msRevision('bookmarked')">🔖 Bookmarked (${st.bookmarked})</button>
 <button class="btn ghost ms-ghostw" onclick="msRevision('incorrect')">❌ Incorrect (${st.incorrect})</button>
@@ -2249,18 +2325,19 @@ body=`<div class="grid g4">${[["Total questions",st.total.toLocaleString()],["Su
 ${MS_MAN.subjects.map(s=>{const x=msSubjectStats(s.name,s.count);return `<div class="row" style="justify-content:space-between"><span>${ICONS[s.name]||"🩺"} <b>${esc(s.name)}</b> <span class="mut small">${x.attempted}/${x.total} · ${x.accuracy}%</span></span></div><div class="bar" style="margin:5px 0 12px"><i style="width:${x.total?x.attempted/x.total*100:0}%"></i></div>`}).join("")}</div>
 <div><div class="card"><h2>🎯 Weak topics</h2>${weak.length?weak.map(w=>`<p><b>${esc(w.topic)}</b> <span class="mut small">${w.cor}/${w.at} · ${w.acc}%</span></p>`).join(""):'<p class="mut">Attempt at least 3 questions in a topic to see weak areas.</p>'}</div>
 <div class="card"><h2>🕘 Recent activity</h2>${S.msqbank.history.length?S.msqbank.history.slice(-5).reverse().map(h=>`<p><b>${esc(h.name)}</b><br><span class="mut small">${new Date(h.at).toLocaleString()} · ${h.correct}/${h.total} · ${h.accuracy}%</span></p>`).join(""):'<p class="mut">No MSqbank activity yet.</p>'}</div></div></div>`}
-else if(msTab==="subjects"){body=`<div class="grid g2">${MS_MAN.subjects.map(s=>{const x=msSubjectStats(s.name,s.count);
+else if(msTab==="subjects"){body=`<div class="grid g2">${MS_MAN.subjects.map(s=>{const x=msSubjectStats(s.name,s.count),ps=msSessionFor("MSqbank · "+s.name,"practice");
 return `<div class="card" style="margin:0"><h2>${ICONS[s.name]||"🩺"} ${esc(s.name)}</h2>
 <p class="mut small">${s.count} questions · ${x.attempted} attempted · ${x.accuracy}% accuracy</p>
 <div class="bar"><i style="width:${s.count?x.attempted/s.count*100:0}%"></i></div>
-<div class="row" style="margin-top:12px"><button class="btn sm" onclick="msSubjectPractice('${esc(s.name)}')">▶ Start Practice</button>
+<div class="row" style="margin-top:12px">${ps?`<button class="btn sm" onclick="msSubjectPractice('${esc(s.name)}')">▶ Continue (${sessDone(ps)}/${ps.ids.length} attempted)</button><button class="btn grey sm" onclick="msRestart('${ps.key}')">Restart</button>`:`<button class="btn sm" onclick="msSubjectPractice('${esc(s.name)}')">▶ Start Practice</button>`}
 <button class="btn grey sm" onclick="msTab='custom';msCustomSel.subjects=new Set(['${esc(s.name)}']);vMsqbank()">🧩 Custom Module</button></div></div>`}).join("")}</div>
 <p class="mut small">Subject is shown only where the source test clearly names it; other tests are under “Mixed / General” and keep their original test organisation in the Tests tab. Radiology has no subject-labelled test in the source.</p>`}
 else if(msTab==="tests"){body=MS_MAN.categories.map(c=>`<div class="card"><h2>${esc(c.name)}</h2>
 <p class="mut small">${c.tests} tests · ${c.count} questions ${MS_LOADED[c.name]?'<span class="pill ok">Downloaded ✓</span>':""}</p>
-${MS_MAN.testMeta.filter(t=>t.category===c.name).map(t=>`<p class="row" style="justify-content:space-between"><span><b>${esc(t.title)}</b> <span class="mut small">${t.count} Q${t.duration?" · "+t.duration+" min":""} · ${esc(t.subject)}</span></span>
-<span class="row"><button class="btn sm" onclick="msTestPractice('${esc(t.id)}','practice')">Practice</button>
-<button class="btn grey sm" onclick="msTestPractice('${esc(t.id)}','exam')">Exam</button></span></p>`).join("")}</div>`).join("")}
+${MS_MAN.testMeta.filter(t=>t.category===c.name).map(t=>{const pp=msSessionFor("MSqbank · "+t.title,"practice"),ee=msSessionFor("MSqbank · "+t.title,"exam");
+return `<p class="row" style="justify-content:space-between"><span><b>${esc(t.title)}</b> <span class="mut small">${t.count} Q${t.duration?" · "+t.duration+" min":""} · ${esc(t.subject)}</span></span>
+<span class="row">${pp?`<button class="btn sm" onclick="msTestPractice('${esc(t.id)}','practice')">▶ Continue (${sessDone(pp)}/${pp.ids.length})</button><button class="btn grey sm" onclick="msRestart('${pp.key}')">Restart</button>`:`<button class="btn sm" onclick="msTestPractice('${esc(t.id)}','practice')">Practice</button>`}
+${ee?`<button class="btn sm" onclick="msTestPractice('${esc(t.id)}','exam')">▶ Continue Exam (${sessDone(ee)}/${ee.ids.length})</button><button class="btn grey sm" onclick="msRestart('${ee.key}')">Restart</button>`:`<button class="btn grey sm" onclick="msTestPractice('${esc(t.id)}','exam')">Exam</button>`}</span></p>`}).join("")}</div>`).join("")}
 else if(msTab==="custom"){body=msCustomHtml()}
 else if(msTab==="analytics"){const weak=msWeakTopics();
 body=`<div class="grid g4">${[["Attempted",st.attempted],["Accuracy",st.accuracy+"%"],["Correct",st.correct],["Incorrect",st.incorrect],["Completion",st.completion+"%"],["Bookmarked",st.bookmarked],["Tests done",S.msqbank.history.length],["Unattempted",st.unattempted]]
@@ -2270,7 +2347,7 @@ ${MS_MAN.subjects.map(s=>{const x=msSubjectStats(s.name,s.count);return `<p clas
 <div class="card"><h2>🎯 Weak topics</h2>${weak.length?weak.map(w=>`<p><b>${esc(w.topic)}</b> <span class="mut small">${w.acc}% (${w.cor}/${w.at})</span></p>`).join(""):'<p class="mut">Not enough attempts yet.</p>'}</div>`}
 else if(msTab==="history"){body=`<div class="card"><h2>🕘 MSqbank Test History</h2>
 ${S.msqbank.history.length?S.msqbank.history.slice().reverse().map(h=>`<p><b>${esc(h.name)}</b> <span class="pill">${esc(h.mode)}</span><br><span class="mut small">${new Date(h.at).toLocaleString()} · ${h.correct} correct · ${h.incorrect} incorrect · ${h.unattempted} unattempted · ${h.accuracy}%</span></p>`).join(""):'<p class="mut">No tests completed yet.</p>'}</div>`}
-app.innerHTML=`<h1>🩺 MSqbank</h1>${msHero()}${msTabs()}${body}${msAdminHtml()}`;window.scrollTo(0,0)}
+app.innerHTML=`<h1>🩺 MSqbank</h1>${msHero()}${msTabs()}${msContinueHtml()}${body}${msAdminHtml()}`;window.scrollTo(0,0)}
 function msCustomHtml(){const sel=msCustomSel;
 const chip=(set,val,label)=>`<span class="chip ${set.has(val)?"on":""}" onclick="msToggleSel('${set===sel.subjects?"subjects":set===sel.cats?"cats":"tests"}','${esc(val)}')">${esc(label||val)}</span>`;
 return `<div class="card"><h2>🧩 MSqbank Custom Module</h2>
@@ -2324,11 +2401,43 @@ let ids=kind==="bookmarked"?Object.keys(S.msqbank.bookmarks)
 ids=ids.filter(id=>MS_Q[id]&&!S.msqbank.deleted[id]);
 if(!ids.length)return toast(kind==="bookmarked"?"No bookmarked MSqbank questions yet.":"No incorrect MSqbank questions yet.");
 msBegin(shuffle(ids).slice(0,40),"MSqbank Revision · "+kind,"practice",0)}
-function msBegin(ids,name,mode,secs){msAtt={ids,idx:0,answers:{},submitted:{},marked:{},name,mode,
-startedAt:Date.now(),deadline:secs?Date.now()+secs*1000:0,elapsedBase:0};
-S.msqbank.active={...msAtt};msSave();view="msAttempt";render()}
-async function msResume(){const a=S.msqbank.active;if(!a)return toast("Nothing to resume.");
-if(!await msEnsureAll())return;msAtt=a;view="msAttempt";render()}
+function findMsSession(ids,name,mode){S.msqbank.sessions=S.msqbank.sessions||{};
+const key=sessKey("ms",mode,name,ids);
+if(S.msqbank.sessions[key])return S.msqbank.sessions[key];
+return sessRecent(S.msqbank.sessions).find(x=>x.name===name&&(x.mode||"practice")===(mode||"practice"))||null}
+function msBegin(ids,name,mode,secs,opts){opts=opts||{};
+const existing=opts.restart?null:findMsSession(ids,name,mode);
+if(existing&&(sessDone(existing)>0||(existing.idx||0)>0)){
+msAtt={...existing};msAtt.answers=msAtt.answers||{};msAtt.submitted=msAtt.submitted||{};
+msAtt.marked=msAtt.marked||{};msAtt.visited=msAtt.visited||{};
+msAtt.idx=Math.min(msAtt.idx||0,msAtt.ids.length-1);msAtt.visited[msAtt.ids[msAtt.idx]]=true;
+msPersistActive();view="msAttempt";render();msCheckExpiry();return}
+if(existing)delete S.msqbank.sessions[existing.key];
+msAtt={key:sessKey("ms",mode,name,ids),ids,idx:0,answers:{},submitted:{},marked:{},visited:{},
+name,mode,secs:secs||0,startedAt:Date.now(),deadline:secs?Date.now()+secs*1000:0,
+elapsedBase:0,updatedAt:Date.now()};
+if(ids[0])msAtt.visited[ids[0]]=true;
+msPersistActive();view="msAttempt";render()}
+function msCheckExpiry(){if(msAtt&&msAtt.deadline&&msAtt.deadline<=Date.now()){
+clearInterval(msTimer);toast("Exam time over — submitting your saved attempt.");msFinish(true)}}
+async function msResume(key){S.msqbank.sessions=S.msqbank.sessions||{};
+const a=(key&&S.msqbank.sessions[key])||S.msqbank.active;
+if(!a)return toast("Nothing to resume.");
+if(!await msEnsureAll())return;
+msAtt={...a};msAtt.answers=msAtt.answers||{};msAtt.submitted=msAtt.submitted||{};
+msAtt.marked=msAtt.marked||{};msAtt.visited=msAtt.visited||{};
+msAtt.key=msAtt.key||sessKey("ms",msAtt.mode,msAtt.name,msAtt.ids);
+msAtt.idx=Math.min(msAtt.idx||0,msAtt.ids.length-1);msAtt.visited[msAtt.ids[msAtt.idx]]=true;
+msPersistActive();view="msAttempt";render();msCheckExpiry()}
+async function msRestart(key){S.msqbank.sessions=S.msqbank.sessions||{};
+const t=S.msqbank.sessions[key];if(!t)return;
+if(!confirm("Restart \""+t.name+"\" from the beginning? Your saved attempt for this test will be cleared."))return;
+delete S.msqbank.sessions[key];
+if(S.msqbank.active&&S.msqbank.active.key===key)S.msqbank.active=sessRecent(S.msqbank.sessions)[0]||null;
+msSave();if(!await msEnsureAll())return;
+const ids=t.ids.filter(id=>MS_Q[id]&&!S.msqbank.deleted[id]);
+if(!ids.length)return toast("Test questions unavailable.");
+msBegin(ids,t.name,t.mode,t.secs||(t.deadline&&t.startedAt?Math.max(0,Math.round((t.deadline-t.startedAt)/1000)):0),{restart:true})}
 function msCur(){return msApplyOverrides(MS_Q[msAtt.ids[msAtt.idx]])}
 function msFmtTime(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 function vMsAttempt(){if(!msAtt){view="msqbank";return vMsqbank()}
@@ -2367,7 +2476,10 @@ if(!el||view!=="msAttempt"){clearInterval(msTimer);return}
 if(msAtt.deadline){const left=(msAtt.deadline-Date.now())/1000;el.textContent="⏱ "+msFmtTime(left);
 if(left<=0){clearInterval(msTimer);toast("Time up — submitting.");msFinish(true)}}
 else el.textContent="⏱ "+msFmtTime((Date.now()-msAtt.startedAt)/1000)},1000)}
-function msPersistActive(){if(msAtt){S.msqbank.active={...msAtt};msSave()}}
+function msPersistActive(){if(!msAtt)return;S.msqbank.sessions=S.msqbank.sessions||{};
+msAtt.key=msAtt.key||sessKey("ms",msAtt.mode,msAtt.name,msAtt.ids);msAtt.updatedAt=Date.now();
+S.msqbank.sessions[msAtt.key]={...msAtt};S.msqbank.active=S.msqbank.sessions[msAtt.key];
+pruneSessions(S.msqbank.sessions,msAtt.key);msSave()}
 function msPaint(){const q=msCur(),sel=msAtt.answers[q.id],sub=msAtt.submitted[q.id],exam=msAtt.mode==="exam";
 document.querySelectorAll("#msOptBox .opt").forEach(b=>{const l=b.dataset.label;let cls="opt";
 if(sel===l)cls+=" sel";if(sub&&!exam&&l===q.answer)cls+=" right";
@@ -2390,8 +2502,8 @@ if(box&&!box.innerHTML){const eimgs=(q.eImages||[]).map(u=>`<img class="qimg" sr
 box.innerHTML=`<div class="card" style="background:rgba(13,148,136,.08)"><h3>${sel===q.answer?"✅ Correct":"❌ Incorrect"} — Correct answer: ${esc(q.answer)}</h3>
 <div>${msSanitize(q.explanation)||'<p class="mut">No explanation in source.</p>'}</div>${eimgs}</div>`}
 const sw=$("#msSubmitWrap");if(sw)sw.innerHTML="";msPaint()}
-function msNav(d){msAtt.idx=Math.min(msAtt.ids.length-1,Math.max(0,msAtt.idx+d));msPersistActive();vMsAttempt();window.scrollTo(0,0)}
-function msGoto(i){msAtt.idx=i;msPersistActive();vMsAttempt();window.scrollTo(0,0)}
+function msNav(d){msAtt.idx=Math.min(msAtt.ids.length-1,Math.max(0,msAtt.idx+d));msAtt.visited=msAtt.visited||{};msAtt.visited[msAtt.ids[msAtt.idx]]=true;msPersistActive();vMsAttempt();window.scrollTo(0,0)}
+function msGoto(i){msAtt.idx=i;msAtt.visited=msAtt.visited||{};msAtt.visited[msAtt.ids[msAtt.idx]]=true;msPersistActive();vMsAttempt();window.scrollTo(0,0)}
 function msBookmark(){const q=msCur();
 if(S.msqbank.bookmarks[q.id])delete S.msqbank.bookmarks[q.id];
 else S.msqbank.bookmarks[q.id]={at:Date.now(),subject:q.subject,topic:q.topic};
@@ -2408,7 +2520,9 @@ const total=msAtt.ids.length,un=total-cor-inc;
 const rec={id:uid(),name:msAtt.name,mode:msAtt.mode,at:Date.now(),total,correct:cor,incorrect:inc,
 unattempted:un,accuracy:(cor+inc)?Math.round(cor/(cor+inc)*100):0,ids:msAtt.ids.slice(),
 answers:{...msAtt.answers}};
-S.msqbank.history.push(rec);S.msqbank.active=null;msSave();
+S.msqbank.history.push(rec);S.msqbank.sessions=S.msqbank.sessions||{};S.msqbank.sessionDone=S.msqbank.sessionDone||{};
+if(msAtt.key){delete S.msqbank.sessions[msAtt.key];S.msqbank.sessionDone[msAtt.key]=Date.now()}
+S.msqbank.active=sessRecent(S.msqbank.sessions)[0]||null;msSave();
 window.__msLastResult=rec;msAtt=null;view="msResults";render()}
 function vMsResults(){const r=window.__msLastResult;
 if(!r){view="msqbank";return vMsqbank()}
