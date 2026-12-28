@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /cqbank/data/
+Disallow: /corehtml.html
+Disallow: /coreclean.html

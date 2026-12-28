@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tonystark Qbank — Medical QBank for NEET PG, INI-CET, FMGE, UPSC CMS</title>
+<meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="description" content="Tonystark Qbank premium medical QBank: 19 MBBS subjects, custom modules, bookmarks, revision and performance analytics.">
 <style>
 :root{--navy:#0a1f44;--royal:#1d4ed8;--teal:#0d9488;--bg:#f4f7fb;--card:#fff;--ink:#12233f;--mut:#5b6b82;--line:#dbe4f0;--ok:#16a34a;--warn:#d97706;--err:#dc2626;--pur:#7c3aed;--yel:#eab308;--r:16px;--sh:0 2px 10px rgba(10,31,68,.07)}
@@ -114,6 +115,17 @@ const DEF_FOLDERS=["Important Questions","High Yield","PYQs","Difficult Question
 const LS="cbqbank_v1";
 const DEFAULT_BANK_URLS=[];const BANK_GEN="cqcore2026";
 const BANK_MANIFEST_URL="https://mbbsnotes.github.io/cqbank/data/cqcore/manifest.json";
+/* Firestore-gated bank data (28 Dec 2026): chunks live in qbankData docs,
+   readable only by signed-in users (rules). Public URL is a temporary
+   fallback until migration is verified, then public files are deleted. */
+async function fsBankDoc(id){const db=(window.firebase&&firebase.apps&&firebase.apps.length)?firebase.firestore():null;
+if(!db)throw new Error("Firebase not ready");
+const d=await db.collection("qbankData").doc(id).get();
+if(!d.exists)throw new Error("Missing bank chunk "+id);
+return JSON.parse(d.data().data)}
+async function fetchPartData(part){if(part.chunks&&part.chunks.length){let out=[];
+for(const id of part.chunks){const list=await fsBankDoc(id);out=out.concat(list)}return out}
+const r=await fetch(part.url);if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
 /* Default Firebase project (public web config — safe to embed). Students need not paste anything;
    Settings can still override it. Project cqbank-d2412, Spark free plan. */
 const DEFAULT_FIREBASE_CONFIG={apiKey:"AIzaSyAldKLXoOdYMBBfyT93Yqn-idpOyRL2LcI",
@@ -171,7 +183,7 @@ while(S.daily[d.toISOString().slice(0,10)]){n++;d.setDate(d.getDate()-1)}return 
    Existing users who already have the full bank keep it — nothing is
    re-downloaded or wiped; downloaded subjects are inferred from IndexedDB. */
 let MANIFEST=null,manifestLoading=false,manifestError="";
-try{MANIFEST=JSON.parse(localStorage.getItem("cbqbank_manifest_v4")||"null");if(MANIFEST&&MANIFEST.bankGen!==BANK_GEN)MANIFEST=null}catch(e){MANIFEST=null}
+try{MANIFEST=JSON.parse(localStorage.getItem("cbqbank_manifest_v5")||"null");if(MANIFEST&&MANIFEST.bankGen!==BANK_GEN)MANIFEST=null}catch(e){MANIFEST=null}
 const fmtMB=b=>!b?"0 MB":(b/1048576>=10?(b/1048576).toFixed(0):(b/1048576).toFixed(1))+" MB";
 const subjectMeta=s=>MANIFEST&&Array.isArray(MANIFEST.subjectMeta)?MANIFEST.subjectMeta.find(m=>m.name===s):null;
 const manifestTotal=()=>MANIFEST&&MANIFEST.totalUnique?MANIFEST.totalUnique:Q.length;
@@ -218,9 +230,11 @@ if(m&&local>=(m.inApp||m.unique)){S.settings.downloadedSubjects[s]=
 if(changed)save();backfillRefSubjects()}
 async function loadManifest(force){if(!canAccessQbank())return MANIFEST;if(manifestLoading)return MANIFEST;
 manifestLoading=true;manifestError="";
-try{const r=await fetch(BANK_MANIFEST_URL,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);
-const man=await r.json();if(!man||!Array.isArray(man.subjects)||man.bankGen!==BANK_GEN)throw new Error("Bad manifest");
-MANIFEST=man;try{localStorage.setItem("cbqbank_manifest_v4",JSON.stringify(man))}catch(e){}
+try{let man=null;try{man=await fsBankDoc("cq_manifest")}catch(e){man=null}
+if(!man||!Array.isArray(man.subjects)||man.bankGen!==BANK_GEN){const r=await fetch(BANK_MANIFEST_URL,{cache:"no-cache"});
+if(!r.ok)throw new Error("HTTP "+r.status);man=await r.json()}
+if(!man||!Array.isArray(man.subjects)||man.bankGen!==BANK_GEN)throw new Error("Bad manifest");
+MANIFEST=man;try{localStorage.setItem("cbqbank_manifest_v5",JSON.stringify(man))}catch(e){}
 inferDownloaded()}
 catch(e){manifestError="Could not load the subject list. Check your connection and retry.";
 if(!MANIFEST&&Q.length)inferDownloaded()}
@@ -250,8 +264,7 @@ loadOverlay(label||("Downloading "+need.join(", ")),
 `${part.name} · part ${parts.slice(0,i+1).filter(x=>x.name===part.name).length} of ${parts.filter(x=>x.name===part.name).length} · ${fmtMB(doneBytes)} / ${fmtMB(totalBytes)}`,
 doneBytes/totalBytes*100);
 let list=null,lastErr=null;
-for(let attempt=0;attempt<2&&!list;attempt++){try{const r=await fetch(part.url);
-if(!r.ok)throw new Error("HTTP "+r.status);list=normalizeBank(await r.json())}catch(e){lastErr=e}}
+for(let attempt=0;attempt<2&&!list;attempt++){try{list=normalizeBank(await fetchPartData(part))}catch(e){lastErr=e}}
 if(!list){ok=false;toast("Download failed for "+part.name+" — check connection and retry.");break}
 mergeImported(list,"hosted",null,{silent:true});
 doneBytes+=part.bytes||1;
@@ -382,7 +395,7 @@ return `<div class="row" style="justify-content:space-between"><span>${ICONS[s]}
 <button class="btn grey sm" onclick="go('history')">View all</button></div>
 <div class="card"><h2>⚡ Quick revision</h2><p class="mut">Bookmarked + incorrect + weak-topic questions, ready in one tap.</p>
 <button class="btn teal" onclick="quickRevision()">Start quick revision</button></div></div>
-<div class="card"><h2>🔎 Search QBank</h2><p class="mut small">Search covers downloaded subjects (${downloadedList().length}/${SUBJECTS.length}). ${downloadedList().length<SUBJECTS.length?`<button class="btn grey sm" onclick="downloadAllSubjects()">⬇️ Download all subjects (${fmtMB(MANIFEST?MANIFEST.totalBytes||0:0)}) for full search</button>`:""}</p><div class="row"><input id="gq" placeholder="Keyword, disease, subject, topic, exam, question ID…" style="flex:1;min-width:200px" value="${esc(searchQ)}">
+<div class="card"><h2>🔎 Search QBank</h2><p class="mut small">Search covers downloaded subjects (${downloadedList().length}/${SUBJECTS.length}). </p><div class="row"><input id="gq" placeholder="Keyword, disease, subject, topic, exam, question ID…" style="flex:1;min-width:200px" value="${esc(searchQ)}">
 <button class="btn" onclick="doSearch()">Search</button></div><div id="gres"></div></div>`;
 if(searchQ)doSearch(true);loadQuizIndex().then(()=>{const b=$("#liveBanner");if(b&&view==="home"){b.innerHTML=quizBannerHtml();startCountdowns()}})}
 function doSearch(keep){if(!canAccessQbank()){const e0=$("#gres");if(e0)e0.innerHTML='<p class="mut">🔐 <a href="#" onclick="go(\'login\');return false">Login</a> to search the QBank.</p>';return}searchQ=($("#gq")||{}).value||searchQ;const t=searchQ.trim().toLowerCase();const el=$("#gres");if(!el)return;
@@ -860,7 +873,6 @@ ${SUBJECTS.map(s=>{const dl=isDownloaded(s);return `<p class="row" style="justif
 <span>${ICONS[s]} <b>${esc(s)}</b> <span class="mut small">${subjectTotal(s)} questions · ${fmtMB(subjectBytes(s))}</span></span>
 ${dl?'<span class="pill ok">Downloaded ✓</span>':`<button class="btn grey sm" onclick="ensureSubject('${esc(s)}').then(()=>vSettings())">⬇️ Download</button>`}</p>`}).join("")}
 <div class="row" style="margin-top:12px">
-<button class="btn teal" onclick="downloadAllSubjects().then(()=>vSettings())">⬇️ Download all subjects</button>
 <button class="btn red" onclick="clearDownloadedBank()">Clear downloaded bank</button></div>
 <p class="mut small">Clearing removes downloaded questions only — progress, bookmarks, notes, modules and history are kept.</p></div>
 ${window.__cbqAdmin?`<div class="card"><h2>🛠️ Admin</h2><p class="mut">Import questions, edit bank, review incomplete items.</p><button class="btn" onclick="go('admin')">Open Admin</button></div>`:""}`}
@@ -1922,6 +1934,10 @@ ${esc(q.text.slice(0,120))}… <button class="btn grey sm" onclick="editQ('${q.i
 <div class="card"><h2>Questions</h2><div class="row">
 <input id="adminSearch" placeholder="Search bank…" style="flex:1;min-width:180px" oninput="adminList()">
 <button class="btn" onclick="editQ('')">+ Add question manually</button></div><div id="adminList"></div></div>
+<div class="card"><h2>🔒 Download protection — Firestore bank</h2>
+<p class="mut small">One-time: copies CQBank + MSqbank chunks into Firestore <b>qbankData</b> (signed-in users only, per security rules). Run AFTER publishing the updated Firestore rules. Public data files are deleted only after this verifies.</p>
+<p><button class="btn teal" onclick="migrateBankToFirestore()">⬆️ Migrate bank to Firestore</button></p>
+<p class="mut small" id="migStatus"></p></div>
 ${usersAdminHtml()}
 ${liveAdminHtml()}
 <div class="card"><h2>☁️ Firebase project (admin only)</h2>
@@ -1935,6 +1951,40 @@ ${fbOverride?'<button class="btn red sm" onclick="S.settings.firebaseConfig=null
 <button class="btn grey" onclick="const v=$('#newPin').value.trim();if(v.length<4){toast('PIN min 4 digits')}else{S.settings.adminPin=v;adminOK=true;save();toast('PIN updated')}">Set PIN</button></div>
 <p class="mut small">Local convenience lock only. Real protection needs Firebase Auth + security rules.</p></div>
 <div id="editBox"></div>`;adminList()}
+function chunkList(list){const chunks=[];let cur=[],size=2;
+for(const q of list){const n=JSON.stringify(q).length+1;
+if(cur.length&&size+n>600000){chunks.push(cur);cur=[];size=2}cur.push(q);size+=n}
+if(cur.length)chunks.push(cur);return chunks}
+async function migrateBankToFirestore(){if(!window.__cbqAdmin)return toast("Admin only");
+const db=fsDb();if(!db)return toast("Firebase not ready");
+if(!confirm("Copy CQBank + MSqbank into Firestore qbankData? Rules must already allow admin write."))return;
+const st=document.getElementById("migStatus");const say=m=>{if(st)st.textContent=m};
+try{let docs=0;
+const cqMan=await (await fetch(BANK_MANIFEST_URL,{cache:"no-cache"})).json();
+const newCq={...cqMan,subjects:[]};
+for(const part of cqMan.subjects){say("CQBank: "+part.name+"…");
+const raw=await (await fetch(part.url)).json();const list=Array.isArray(raw)?raw:(raw.questions||[]);
+const file=part.url.split("/").pop().replace(".json","");
+const chunks=chunkList(list),ids=[];
+for(let i=0;i<chunks.length;i++){const id="cq_"+file+"_"+i;ids.push(id);
+await db.collection("qbankData").doc(id).set({data:JSON.stringify(chunks[i])});docs++}
+newCq.subjects.push({name:part.name,count:part.count,bytes:part.bytes,chunks:ids})}
+await db.collection("qbankData").doc("cq_manifest").set({data:JSON.stringify(newCq)});docs++;
+const msMan=await (await fetch(MS_MANIFEST_URL,{cache:"no-cache"})).json();
+const newMs={...msMan,parts:[]};
+for(const part of msMan.parts){say("MSqbank: "+part.category+"…");
+const list=await (await fetch(part.url)).json();
+const file=(part.file||part.url.split("/").pop()).replace(".json","");
+const chunks=chunkList(list),ids=[];
+for(let i=0;i<chunks.length;i++){const id="ms_"+file+"_"+i;ids.push(id);
+await db.collection("qbankData").doc(id).set({data:JSON.stringify(chunks[i])});docs++}
+newMs.parts.push({category:part.category,file:part.file,count:part.count,bytes:part.bytes,chunks:ids})}
+await db.collection("qbankData").doc("ms_manifest").set({data:JSON.stringify(newMs)});docs++;
+const vCq=await fsBankDoc("cq_manifest"),vMs=await fsBankDoc("ms_manifest");
+const cqTotal=vCq.subjects.reduce((a,x)=>a+x.count,0),msTotal=vMs.parts.reduce((a,x)=>a+x.count,0);
+say("✅ Migrated "+docs+" docs. CQBank "+cqTotal+" questions / "+vCq.subjects.length+" parts · MSqbank "+msTotal+" questions / "+vMs.parts.length+" parts. Public files can now be deleted.");
+toast("Firestore migration verified ✓")}catch(e){console.error(e);
+say("❌ Migration failed: "+(e.message||e)+" — publish updated Firestore rules first, then retry. Nothing deleted.");toast("Migration failed — see Admin status")}}
 function reportHtml(r){return `<div class="card" style="background:rgba(13,148,136,.08)"><h3>Import report</h3>
 <p>✅ Imported <b>${r.imported}</b> · ♻️ Duplicates skipped <b>${r.duplicates}</b> · ❌ Failed blocks <b>${r.failed}</b><br>
 ⚠️ Missing answer <b>${r.missingAnswer}</b> · Missing explanation <b>${r.missingExp}</b> · Missing image refs <b>${r.missingImg}</b></p>
@@ -2111,7 +2161,7 @@ S.msqbank=S.msqbank||{progress:{},bookmarks:{},history:[],active:null,reports:{}
 ["progress","bookmarks","reports","overrides","deleted","downloaded"].forEach(k=>S.msqbank[k]=S.msqbank[k]||{});
 S.msqbank.history=S.msqbank.history||[];
 let MS_MAN=null,MS_Q={},MS_LOADED={},msTab="dash",msAtt=null,msTimer=null,msCustomSel={subjects:new Set(),cats:new Set(),tests:new Set(),filter:"all",count:20,mode:"practice",timerMin:0};
-try{MS_MAN=JSON.parse(localStorage.getItem("msqbank_manifest")||"null")}catch(e){}
+try{MS_MAN=JSON.parse(localStorage.getItem("msqbank_manifest_v2")||"null")}catch(e){}
 function msSave(){save()}
 function msSanitize(h){const d=document.createElement("div");d.innerHTML=String(h||"");
 d.querySelectorAll("script,style,iframe,object,embed,link,meta,form").forEach(e=>e.remove());
@@ -2119,8 +2169,9 @@ d.querySelectorAll("*").forEach(e=>{[...e.attributes].forEach(a=>{const n=a.name
 if(n.startsWith("on")||((n==="href"||n==="src")&&/^\s*javascript:/i.test(a.value)))e.removeAttribute(a.name)})});
 return d.innerHTML}
 async function msLoadManifest(){if(!canAccessQbank())return null;if(MS_MAN&&MS_MAN._fresh)return MS_MAN;
-try{const r=await fetch(MS_MANIFEST_URL,{cache:"no-cache"});if(!r.ok)throw 0;MS_MAN=await r.json();MS_MAN._fresh=1;
-try{localStorage.setItem("msqbank_manifest",JSON.stringify(MS_MAN))}catch(e){}}catch(e){}
+try{try{MS_MAN=await fsBankDoc("ms_manifest")}catch(e){MS_MAN=null}
+if(!MS_MAN||!Array.isArray(MS_MAN.parts)){const r=await fetch(MS_MANIFEST_URL,{cache:"no-cache"});if(!r.ok)throw 0;MS_MAN=await r.json()}MS_MAN._fresh=1;
+try{localStorage.setItem("msqbank_manifest_v2",JSON.stringify(MS_MAN))}catch(e){}}catch(e){}
 return MS_MAN}
 function msIdb(){return new Promise((res,rej)=>{const r=indexedDB.open("msqbank_db",1);
 r.onupgradeneeded=()=>r.result.createObjectStore("questions",{keyPath:"id"});
@@ -2137,7 +2188,7 @@ const need=cats.filter(c=>!MS_LOADED[c]);if(!need.length)return true;
 const parts=MS_MAN.parts.filter(p=>need.includes(p.category));
 const tot=parts.reduce((a,p)=>a+p.bytes,0)||1;let done=0;
 for(const p of parts){loadOverlay(label||"Downloading MSqbank",p.category+" · "+fmtMB(done)+" / "+fmtMB(tot),done/tot*100);
-let list=null;for(let a=0;a<2&&!list;a++){try{const r=await fetch(p.url);if(!r.ok)throw 0;list=await r.json()}catch(e){}}
+let list=null;for(let a=0;a<2&&!list;a++){try{list=await fetchPartData(p)}catch(e){}}
 if(!list){hideLoadOverlay();toast("Download failed — retry.");return false}
 list.forEach(q=>MS_Q[q.id]=q);await msCachePut(list);done+=p.bytes;
 if(!parts.slice(parts.indexOf(p)+1).some(x=>x.category===p.category)){MS_LOADED[p.category]=1;
