@@ -895,9 +895,17 @@ if(window.__cbqUser){el.innerHTML=`<span class="ddwrap">
 <button onclick="fbLogout()">🚪 Logout</button></span></span>`}
 else el.innerHTML=`<button class="iconbtn" onclick="go('login')">Login</button>
 <button class="iconbtn" onclick="go('signup')" style="background:var(--teal);border-color:var(--teal);font-weight:700">Create Account</button>`}
-function toggleUserMenu(e){e.stopPropagation();const m=document.getElementById("userMenu");
-if(m)m.style.display=m.style.display==="none"?"block":"none"}
+function toggleUserMenu(e){e.stopPropagation();const m=document.getElementById("userMenu");if(!m)return;
+if(m.style.display!=="none"){m.style.display="none";return}
+m.style.display="block";
+/* Clamp inside viewport: header wraps on mobile so the avatar button can sit
+   at the left edge, where right:0 anchoring pushed the menu off-screen. */
+const btn=e.currentTarget.getBoundingClientRect(),mw=m.offsetWidth,vw=document.documentElement.clientWidth;
+const left=Math.max(8,Math.min(btn.right-mw,vw-mw-8));
+m.style.position="fixed";m.style.left=left+"px";m.style.right="auto";m.style.top=(btn.bottom+8)+"px"}
 document.addEventListener("click",()=>{const m=document.getElementById("userMenu");
+if(m)m.style.display="none"});
+window.addEventListener("resize",()=>{const m=document.getElementById("userMenu");
 if(m)m.style.display="none"});
 async function fbLogout(){try{if(window.firebase)await firebase.auth().signOut()}catch(e){}
 S.profile=null;save();toast("Logged out. See you soon 👋");go("home")}
