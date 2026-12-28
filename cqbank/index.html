@@ -575,24 +575,24 @@ ${att.timer?'<b id="timer">⏱ --:--</b>':""}</span></div>
 <div class="att"><div class="card"><div class="row" style="justify-content:space-between">
 <span><b>Q${att.idx+1} / ${att.ids.length}</b> <span class="pill">${esc(q.subject)}</span>
 ${q.topic?`<span class="pill">${esc(q.topic)}</span>`:""}${q.exam?`<span class="pill">${esc(q.exam)}${q.year?" "+q.year:""}</span>`:""}</span>
-<span class="row"><button class="btn grey sm" onclick="toggleBookmark('${q.id}')">${bm?"🔖 Bookmarked":"☆ Bookmark"}</button>
-<button class="btn grey sm" onclick="toggleMark()">${att.marked[q.id]?"🟣 Marked":"Mark for review"}</button></span></div>
+<span class="row"><button class="btn grey sm" id="bmBtn" onclick="toggleBookmark('${q.id}')">${bm?"🔖 Bookmarked":"☆ Bookmark"}</button>
+<button class="btn grey sm" id="markBtn" onclick="toggleMark()">${att.marked[q.id]?"🟣 Marked":"Mark for review"}</button></span></div>
 <p style="font-size:17px;line-height:1.6;white-space:pre-wrap">${esc(q.text)}</p>
 ${(q.images||[]).map(src=>`<p><img class="qimg" src="${esc(src)}" alt="Question image" loading="lazy" onclick="zoomImg(this.src)"></p>`).join("")}
-<div>${optIdx(q).map((oi,pos)=>{const letter="ABCDE"[pos];let cls="opt";
+<div id="optBox">${optIdx(q).map((oi,pos)=>{const letter="ABCDE"[pos];let cls="opt";
 if(chosen===oi)cls+=" sel";if(showAns&&oi===q.answer)cls+=" right";
 if(showAns&&chosen===oi&&oi!==q.answer)cls+=" wrong";
-return `<button class="${cls}" onclick="choose(${oi})"><b>${letter}.</b> ${esc(q.options[oi])}</button>`}).join("")}</div>
-${showAns?`<details open><summary>${chosen===q.answer?"✅ Correct":"❌ Incorrect"} — Explanation</summary>
+return `<button class="${cls}" data-oi="${oi}" onclick="choose(${oi})"><b>${letter}.</b> ${esc(q.options[oi])}</button>`}).join("")}</div>
+<div id="expBox">${showAns?`<details open><summary>${chosen===q.answer?"✅ Correct":"❌ Incorrect"} — Explanation</summary>
 <p><b>Correct answer: ${"ABCDE"[optIdx(q).indexOf(q.answer)]}. ${esc(q.options[q.answer]??"")}</b></p>
 <p style="white-space:pre-wrap;line-height:1.6">${esc(q.explanation||"No explanation in source file.")}</p>
 ${(q.expImages||[]).map(src=>`<p><img class="qimg" src="${esc(src)}" alt="Explanation image" loading="lazy" onclick="zoomImg(this.src)"></p>`).join("")}
-</details>`:""}
+</details>`:""}</div>
 <label class="f">My note<textarea rows="2" placeholder="Personal note for this question…"
 onchange="setNote('${q.id}',this.value)">${esc((S.bookmarks[q.id]||{}).note||"")}</textarea></label>
 <div class="row" style="margin-top:10px">
 <button class="btn grey" ${att.idx===0?"disabled":""} onclick="navQ(-1)">← Previous</button>
-<button class="btn" onclick="submitAnswer()" ${chosen===undefined?"disabled":""}>Submit Answer</button>
+<button class="btn" id="submitBtn" onclick="submitAnswer()" ${chosen===undefined?"disabled":""}>Submit Answer</button>
 <button class="btn grey" onclick="showExp()">${att.immediate?"Show Explanation":"Explanation after submit"}</button>
 <button class="btn grey" ${att.idx>=att.ids.length-1?"disabled":""} onclick="navQ(1)">Next →</button>
 <button class="btn red" onclick="if(confirm('End module and see results?'))finishModule()">End Module</button></div></div>
@@ -601,30 +601,50 @@ if(att.marked[id])cls="rev";else if(att.submitted[id]&&att.immediate)
 cls=att.answers[id]===qById(id).answer?"ok":"bad";
 else if(att.visited[id]||att.answers[id]!==undefined)cls="vis";
 if(i===att.idx)cls+=" cur";
-return `<button class="${cls}" onclick="jumpQ(${i})">${i+1}${S.bookmarks[id]?'<span class="dot"></span>':""}</button>`}).join("")}</div>
+return `<button class="${cls}" data-pal="${i}" onclick="jumpQ(${i})">${i+1}${S.bookmarks[id]?'<span class="dot"></span>':""}</button>`}).join("")}</div>
 <p class="mut small">⬜ Not visited · 🟦 Visited · 🟩 Correct · 🟥 Incorrect · 🟪 Marked · 🟨 dot = bookmarked
 ${att.mode==="test"?"<br>Test mode: correctness hidden until submission.":""}</p></div></div>`;
 startTimer()}
 function zoomImg(src){$("#zoomImg").src=src;$("#zoomDlg").showModal()}
 $("#zoomDlg").addEventListener("click",e=>e.currentTarget.close());
-function choose(oi){att.answers[curQ().id]=oi;persistSession();vAttempt()}
+function paintAttempt(){const q=curQ(),chosen=att.answers[q.id],showAns=att.submitted[q.id]&&att.immediate;
+document.querySelectorAll("#optBox .opt").forEach(b=>{const oi=+b.dataset.oi;let cls="opt";
+if(chosen===oi)cls+=" sel";if(showAns&&oi===q.answer)cls+=" right";
+if(showAns&&chosen===oi&&oi!==q.answer)cls+=" wrong";b.className=cls});
+const sb=$("#submitBtn");if(sb)sb.disabled=chosen===undefined;
+const pal=document.querySelector(`[data-pal="${att.idx}"]`);
+if(pal){let cls="";if(att.marked[q.id])cls="rev";
+else if(att.submitted[q.id]&&att.immediate)cls=chosen===q.answer?"ok":"bad";
+else if(att.visited[q.id]||chosen!==undefined)cls="vis";pal.className=cls+" cur"}}
+function choose(oi){const q=curQ();
+/* Locked after submit in practice: a stray tap during scroll must not flip Correct to Incorrect. */
+if(att.submitted[q.id]&&att.immediate)return;
+att.answers[q.id]=oi;persistSession();paintAttempt()}
 function navQ(d){att.idx=Math.min(att.ids.length-1,Math.max(0,att.idx+d));
 att.visited[curQ().id]=true;persistSession();vAttempt()}
 function jumpQ(i){att.idx=i;att.visited[curQ().id]=true;persistSession();vAttempt()}
 function toggleMark(){const id=curQ().id;att.marked[id]=!att.marked[id];
-const p=S.progress[id]=S.progress[id]||{};p.markedReview=!!att.marked[id];persistSession();vAttempt()}
+const p=S.progress[id]=S.progress[id]||{};p.markedReview=!!att.marked[id];persistSession();
+const b=$("#markBtn");if(b)b.textContent=att.marked[id]?"🟣 Marked":"Mark for review";paintAttempt()}
 function showExp(){if(att.answers[curQ().id]===undefined)return toast("Select an option first.");
 submitAnswer()}
 function submitAnswer(){const q=curQ();if(att.answers[q.id]===undefined)return;
 if(!att.submitted[q.id]){att.submitted[q.id]=true;recordAnswer(q,att.answers[q.id]===q.answer)}
-persistSession();vAttempt()}
+persistSession();
+if(att.immediate){const chosen=att.answers[q.id],box=$("#expBox");
+if(box&&!box.innerHTML)box.innerHTML=`<details open><summary>${chosen===q.answer?"✅ Correct":"❌ Incorrect"} — Explanation</summary>
+<p><b>Correct answer: ${"ABCDE"[optIdx(q).indexOf(q.answer)]}. ${esc(q.options[q.answer]??"")}</b></p>
+<p style="white-space:pre-wrap;line-height:1.6">${esc(q.explanation||"No explanation in source file.")}</p>
+${(q.expImages||[]).map(src=>`<p><img class="qimg" src="${esc(src)}" alt="Explanation image" loading="lazy" onclick="zoomImg(this.src)"></p>`).join("")}
+</details>`;
+paintAttempt()}else vAttempt()}
 function recordAnswer(q,correct){const p=S.progress[q.id]=S.progress[q.id]||{attempts:0,correctCount:0,incorrectCount:0};
 p.attempts++;if(correct){p.correctCount++;p.lastResult="correct"}else{p.incorrectCount++;p.lastResult="incorrect";
 const m=S.incorrectMeta[q.id]=S.incorrectMeta[q.id]||{count:0};m.count++;m.lastAt=Date.now();m.revised=false;m.subject=q.subject}
 p.lastAt=Date.now();p.subject=q.subject;S.daily[today()]=(S.daily[today()]||0)+1;save()}
 function toggleBookmark(id){if(S.bookmarks[id]){if(S.bookmarks[id].note&&!confirm("Remove bookmark? Your note will be removed too."))return;
 delete S.bookmarks[id]}else S.bookmarks[id]={folders:["Important Questions"],note:"",at:Date.now(),subject:(qById(id)||{}).subject||refSubject(id)||""};
-save();render()}
+save();if(view==="attempt"){const b=$("#bmBtn");if(b)b.textContent=S.bookmarks[id]?"🔖 Bookmarked":"☆ Bookmark"}else render()}
 function setNote(id,note){if(!S.bookmarks[id])S.bookmarks[id]={folders:[],note:"",at:Date.now(),subject:(qById(id)||{}).subject||""};
 S.bookmarks[id].note=note;save();toast("Note saved")}
 function finishModule(){clearInterval(timerInt);
@@ -2259,14 +2279,14 @@ $("#app").innerHTML=`<div class="quizbar"><b>${esc(msAtt.name)}</b><span class="
 <div class="att"><div class="card"><div class="row"><span class="pill">${esc(q.subject)}</span><span class="pill">${esc(q.topic)}</span>
 ${S.msqbank.bookmarks[q.id]?'<span class="pill warn">🔖 Bookmarked</span>':""}${msAtt.marked[q.id]?'<span class="pill warn">🚩 Marked</span>':""}</div>
 <div style="font-size:17px;line-height:1.55;margin-top:12px">${q.raw?msSanitize(q.raw):esc(q.text)}</div>${imgs}
-<div>${q.options.map(o=>{let cls="opt";if(sel===o.label)cls+=" sel";
+<div id="msOptBox">${q.options.map(o=>{let cls="opt";if(sel===o.label)cls+=" sel";
 if(sub&&!exam&&o.label===q.answer)cls+=" right";if(sub&&!exam&&sel===o.label&&sel!==q.answer)cls+=" wrong";
-return `<button class="${cls}" ${sub&&!exam?"disabled":""} onclick="msSelect('${o.label}')"><b>${o.label}.</b> ${esc(o.text)}</button>`}).join("")}</div>
-${sub&&!exam?`<div class="card" style="background:rgba(13,148,136,.08)"><h3>${sel===q.answer?"✅ Correct":"❌ Incorrect"} — Correct answer: ${esc(q.answer)}</h3>
-<div>${msSanitize(q.explanation)||'<p class="mut">No explanation in source.</p>'}</div>${eimgs}</div>`:""}
+return `<button class="${cls}" data-label="${o.label}" ${sub&&!exam?"disabled":""} onclick="msSelect('${o.label}')"><b>${o.label}.</b> ${esc(o.text)}</button>`}).join("")}</div>
+<div id="msExpBox">${sub&&!exam?`<div class="card" style="background:rgba(13,148,136,.08)"><h3>${sel===q.answer?"✅ Correct":"❌ Incorrect"} — Correct answer: ${esc(q.answer)}</h3>
+<div>${msSanitize(q.explanation)||'<p class="mut">No explanation in source.</p>'}</div>${eimgs}</div>`:""}</div>
 <div class="row" style="margin-top:14px">
 <button class="btn grey" ${msAtt.idx===0?"disabled":""} onclick="msNav(-1)">← Previous</button>
-${!exam&&!sub?`<button class="btn" onclick="msSubmit()">Submit Answer</button>`:""}
+<span id="msSubmitWrap">${!exam&&!sub?`<button class="btn" onclick="msSubmit()">Submit Answer</button>`:""}</span>
 <button class="btn grey" ${msAtt.idx>=msAtt.ids.length-1?"disabled":""} onclick="msNav(1)">Next →</button>
 <button class="btn ghost" onclick="msBookmark()">${S.msqbank.bookmarks[q.id]?"🔖 Bookmarked":"🔖 Bookmark"}</button>
 <button class="btn ghost" onclick="msMark()">${msAtt.marked[q.id]?"🚩 Marked":"🚩 Mark for Review"}</button>
@@ -2274,7 +2294,7 @@ ${!exam&&!sub?`<button class="btn" onclick="msSubmit()">Submit Answer</button>`:
 <div class="card"><h3>Question Palette</h3><div class="pal">${msAtt.ids.map((id,i)=>{let cls="";
 if(msAtt.marked[id])cls="rev";else if(msAtt.submitted[id]&&!exam)cls=msAtt.answers[id]===MS_Q[id].answer?"ok":"bad";
 else if(msAtt.answers[id])cls="vis";if(i===msAtt.idx)cls+=" cur";
-return `<button class="${cls}" onclick="msGoto(${i})">${i+1}${S.msqbank.bookmarks[id]?'<span class="dot"></span>':""}</button>`}).join("")}</div>
+return `<button class="${cls}" data-mspal="${i}" onclick="msGoto(${i})">${i+1}${S.msqbank.bookmarks[id]?'<span class="dot"></span>':""}</button>`}).join("")}</div>
 <p class="mut small">${answered} answered · ${msAtt.ids.length-answered} remaining</p></div></div>`;
 clearInterval(msTimer);msTimer=setInterval(()=>{const el=document.getElementById("msClock");
 if(!el||view!=="msAttempt"){clearInterval(msTimer);return}
@@ -2282,8 +2302,16 @@ if(msAtt.deadline){const left=(msAtt.deadline-Date.now())/1000;el.textContent="�
 if(left<=0){clearInterval(msTimer);toast("Time up — submitting.");msFinish(true)}}
 else el.textContent="⏱ "+msFmtTime((Date.now()-msAtt.startedAt)/1000)},1000)}
 function msPersistActive(){if(msAtt){S.msqbank.active={...msAtt};msSave()}}
+function msPaint(){const q=msCur(),sel=msAtt.answers[q.id],sub=msAtt.submitted[q.id],exam=msAtt.mode==="exam";
+document.querySelectorAll("#msOptBox .opt").forEach(b=>{const l=b.dataset.label;let cls="opt";
+if(sel===l)cls+=" sel";if(sub&&!exam&&l===q.answer)cls+=" right";
+if(sub&&!exam&&sel===l&&sel!==q.answer)cls+=" wrong";b.className=cls;b.disabled=!!(sub&&!exam)});
+const pal=document.querySelector(`[data-mspal="${msAtt.idx}"]`);
+if(pal){let cls="";if(msAtt.marked[q.id])cls="rev";
+else if(sub&&!exam)cls=sel===q.answer?"ok":"bad";
+else if(sel)cls="vis";pal.className=cls+" cur"}}
 function msSelect(l){const q=msCur();if(msAtt.submitted[q.id]&&msAtt.mode!=="exam")return;
-msAtt.answers[q.id]=l;msPersistActive();vMsAttempt()}
+msAtt.answers[q.id]=l;msPersistActive();msPaint()}
 function msRecord(q,sel){const p=S.msqbank.progress[q.id]||{attempts:0,correct:0,incorrect:0};
 p.attempts++;const ok=sel===q.answer;if(ok)p.correct++;else p.incorrect++;
 p.lastResult=ok?"correct":"incorrect";p.lastAt=Date.now();p.subject=q.subject;p.topic=q.topic;p.category=q.category;
@@ -2291,14 +2319,18 @@ S.msqbank.progress[q.id]=p}
 function msSubmit(){const q=msCur();const sel=msAtt.answers[q.id];
 if(!sel)return toast("Select an option first.");
 if(!msAtt.submitted[q.id]){msAtt.submitted[q.id]=1;msRecord(q,sel)}
-msPersistActive();vMsAttempt()}
+msPersistActive();const box=$("#msExpBox");
+if(box&&!box.innerHTML){const eimgs=(q.eImages||[]).map(u=>`<img class="qimg" src="${esc(u)}" alt="Explanation image" loading="lazy" onclick="zoomImg(this.src)">`).join("");
+box.innerHTML=`<div class="card" style="background:rgba(13,148,136,.08)"><h3>${sel===q.answer?"✅ Correct":"❌ Incorrect"} — Correct answer: ${esc(q.answer)}</h3>
+<div>${msSanitize(q.explanation)||'<p class="mut">No explanation in source.</p>'}</div>${eimgs}</div>`}
+const sw=$("#msSubmitWrap");if(sw)sw.innerHTML="";msPaint()}
 function msNav(d){msAtt.idx=Math.min(msAtt.ids.length-1,Math.max(0,msAtt.idx+d));msPersistActive();vMsAttempt();window.scrollTo(0,0)}
 function msGoto(i){msAtt.idx=i;msPersistActive();vMsAttempt();window.scrollTo(0,0)}
 function msBookmark(){const q=msCur();
 if(S.msqbank.bookmarks[q.id])delete S.msqbank.bookmarks[q.id];
 else S.msqbank.bookmarks[q.id]={at:Date.now(),subject:q.subject,topic:q.topic};
 msSave();vMsAttempt()}
-function msMark(){const q=msCur();msAtt.marked[q.id]=!msAtt.marked[q.id];msPersistActive();vMsAttempt()}
+function msMark(){const q=msCur();msAtt.marked[q.id]=!msAtt.marked[q.id];msPersistActive();msPaint()}
 function msReport(){const q=msCur();const why=prompt("Report this question — what is wrong? (saved for admin review)");
 if(why===null)return;S.msqbank.reports[q.id]={why,at:Date.now(),topic:q.topic};msSave();toast("Report saved ✓")}
 function msExit(){msPersistActive();clearInterval(msTimer);view="msqbank";msTab="dash";render()}
