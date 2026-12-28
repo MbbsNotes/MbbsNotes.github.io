@@ -1284,17 +1284,17 @@ ${list&&list.length?`<button class="btn sm" onclick="exportAdminUsersCsv()">⬇ 
 ${statsHtml}
 ${list?`<p><input placeholder="Search by name, email, phone or target exam…" value="${esc(adminUserQ)}"
 oninput="adminUserQ=this.value;vAdmin()" style="width:100%;max-width:420px"></p>
-${rows.length?`<div style="overflow-x:auto"><table>
+${rows.length?`<div class="admin-users-wrap"><table class="admin-users-table">
 <tr><th>Name</th><th>Email</th><th>Phone</th><th>Target exam</th><th>Joined</th><th>Last active</th><th>Verified</th><th>Status</th><th></th></tr>
-${rows.map(u=>`<tr><td><b>${esc(u.name||"—")}</b></td>
-<td>${esc(u.email||"—")}</td>
-<td>${u.mobile?esc(u.mobile):'<span class="pill warn">Missing</span>'}</td>
-<td>${esc(u.targetExam||"—")}${u.prepYear?" "+esc(u.prepYear):""}</td>
-<td>${u.createdAt?new Date(u.createdAt).toLocaleDateString("en-IN"):"—"}</td>
-<td>${u.lastActiveAt?new Date(u.lastActiveAt).toLocaleDateString("en-IN"):"—"}</td>
-<td>${u.emailVerified?'<span class="pill ok">Yes</span>':'<span class="pill warn">No</span>'}</td>
-<td>${u.disabled?'<span class="pill err">Deactivated</span>':'<span class="pill ok">Active</span>'}</td>
-<td><button class="btn ${u.disabled?"teal":"red"} sm"
+${rows.map(u=>`<tr><td class="au-name" data-label="Name"><b>${esc(u.name||"—")}</b></td>
+<td data-label="Email">${esc(u.email||"—")}</td>
+<td data-label="Phone">${u.mobile?esc(u.mobile):'<span class="pill warn">Missing</span>'}</td>
+<td data-label="Target exam">${esc(u.targetExam||"—")}${u.prepYear?" "+esc(u.prepYear):""}</td>
+<td data-label="Joined">${u.createdAt?new Date(u.createdAt).toLocaleDateString("en-IN"):"—"}</td>
+<td data-label="Last active">${u.lastActiveAt?new Date(u.lastActiveAt).toLocaleDateString("en-IN"):"—"}</td>
+<td data-label="Verified">${u.emailVerified?'<span class="pill ok">Yes</span>':'<span class="pill warn">No</span>'}</td>
+<td data-label="Status">${u.disabled?'<span class="pill err">Deactivated</span>':'<span class="pill ok">Active</span>'}</td>
+<td class="au-action"><button class="btn ${u.disabled?"teal":"red"} sm"
 onclick="toggleUserDisabled('${u.uid}',${!u.disabled})">${u.disabled?"Activate":"Deactivate"}</button></td></tr>`).join("")}
 </table></div>${list.length>200?'<p class="mut small">Showing first 200 — search to narrow. CSV exports all users.</p>':""}`
 :'<p class="mut">No users match.</p>'}`:""}</div>`}

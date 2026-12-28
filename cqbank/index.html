@@ -90,6 +90,21 @@ padding:11px 12px;border-radius:9px;font-weight:600}
 .qbcard .btn{margin-top:auto}
 @media(max-width:1024px){.qbgrid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:640px){.qbgrid{grid-template-columns:repeat(2,1fr);gap:10px}.qbcard{padding:14px 8px}.qbcard .qic{font-size:28px}.qbcard h3{font-size:15px}}
+/* Admin Registered Users: cards on phones (28 Dec 2026) */
+.admin-users-wrap{overflow-x:auto}
+@media(max-width:760px){
+.admin-users-wrap{overflow-x:visible}
+.admin-users-table,.admin-users-table tbody,.admin-users-table tr,.admin-users-table td{display:block;width:100%}
+.admin-users-table tr:first-child{display:none}
+.admin-users-table tr{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px;background:var(--card);box-shadow:var(--sh)}
+.admin-users-table td{border:0;padding:6px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:14px;text-align:right;overflow-wrap:anywhere;word-break:break-word}
+.admin-users-table td::before{content:attr(data-label);flex:0 0 38%;text-align:left;color:var(--mut);font-weight:700;font-size:13px}
+.admin-users-table td.au-name{display:block;text-align:left;font-size:18px;padding:2px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.admin-users-table td.au-name::before{display:none}
+.admin-users-table td.au-action{display:block;padding-top:10px}
+.admin-users-table td.au-action::before{display:none}
+.admin-users-table td.au-action .btn{width:100%}
+}
 .ms-hero{background:linear-gradient(135deg,#0a1f44,#14418f 55%,#0d6e8c);color:#fff;border:0}
 .ms-logo{font-size:34px;font-weight:900;letter-spacing:.5px}.ms-logo span{color:#5eead4}
 .ms-white{background:#fff;color:#0a1f44}.ms-ghostw{color:#fff!important;border-color:rgba(255,255,255,.7)!important}
@@ -1387,17 +1402,17 @@ ${list&&list.length?`<button class="btn sm" onclick="exportAdminUsersCsv()">⬇ 
 ${statsHtml}
 ${list?`<p><input placeholder="Search by name, email, phone or target exam…" value="${esc(adminUserQ)}"
 oninput="adminUserQ=this.value;vAdmin()" style="width:100%;max-width:420px"></p>
-${rows.length?`<div style="overflow-x:auto"><table>
+${rows.length?`<div class="admin-users-wrap"><table class="admin-users-table">
 <tr><th>Name</th><th>Email</th><th>Phone</th><th>Target exam</th><th>Joined</th><th>Last active</th><th>Verified</th><th>Status</th><th></th></tr>
-${rows.map(u=>`<tr><td><b>${esc(u.name||"—")}</b></td>
-<td>${esc(u.email||"—")}</td>
-<td>${u.mobile?esc(u.mobile):'<span class="pill warn">Missing</span>'}</td>
-<td>${esc(u.targetExam||"—")}${u.prepYear?" "+esc(u.prepYear):""}</td>
-<td>${u.createdAt?new Date(u.createdAt).toLocaleDateString("en-IN"):"—"}</td>
-<td>${u.lastActiveAt?new Date(u.lastActiveAt).toLocaleDateString("en-IN"):"—"}</td>
-<td>${u.emailVerified?'<span class="pill ok">Yes</span>':'<span class="pill warn">No</span>'}</td>
-<td>${u.disabled?'<span class="pill err">Deactivated</span>':'<span class="pill ok">Active</span>'}</td>
-<td><button class="btn ${u.disabled?"teal":"red"} sm"
+${rows.map(u=>`<tr><td class="au-name" data-label="Name"><b>${esc(u.name||"—")}</b></td>
+<td data-label="Email">${esc(u.email||"—")}</td>
+<td data-label="Phone">${u.mobile?esc(u.mobile):'<span class="pill warn">Missing</span>'}</td>
+<td data-label="Target exam">${esc(u.targetExam||"—")}${u.prepYear?" "+esc(u.prepYear):""}</td>
+<td data-label="Joined">${u.createdAt?new Date(u.createdAt).toLocaleDateString("en-IN"):"—"}</td>
+<td data-label="Last active">${u.lastActiveAt?new Date(u.lastActiveAt).toLocaleDateString("en-IN"):"—"}</td>
+<td data-label="Verified">${u.emailVerified?'<span class="pill ok">Yes</span>':'<span class="pill warn">No</span>'}</td>
+<td data-label="Status">${u.disabled?'<span class="pill err">Deactivated</span>':'<span class="pill ok">Active</span>'}</td>
+<td class="au-action"><button class="btn ${u.disabled?"teal":"red"} sm"
 onclick="toggleUserDisabled('${u.uid}',${!u.disabled})">${u.disabled?"Activate":"Deactivate"}</button></td></tr>`).join("")}
 </table></div>${list.length>200?'<p class="mut small">Showing first 200 — search to narrow. CSV exports all users.</p>':""}`
 :'<p class="mut">No users match.</p>'}`:""}</div>`}

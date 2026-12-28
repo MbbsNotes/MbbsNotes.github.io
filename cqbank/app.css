@@ -83,6 +83,21 @@ padding:11px 12px;border-radius:9px;font-weight:600}
 .qbcard .btn{margin-top:auto}
 @media(max-width:1024px){.qbgrid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:640px){.qbgrid{grid-template-columns:repeat(2,1fr);gap:10px}.qbcard{padding:14px 8px}.qbcard .qic{font-size:28px}.qbcard h3{font-size:15px}}
+/* Admin Registered Users: cards on phones (28 Dec 2026) */
+.admin-users-wrap{overflow-x:auto}
+@media(max-width:760px){
+.admin-users-wrap{overflow-x:visible}
+.admin-users-table,.admin-users-table tbody,.admin-users-table tr,.admin-users-table td{display:block;width:100%}
+.admin-users-table tr:first-child{display:none}
+.admin-users-table tr{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px;background:var(--card);box-shadow:var(--sh)}
+.admin-users-table td{border:0;padding:6px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:14px;text-align:right;overflow-wrap:anywhere;word-break:break-word}
+.admin-users-table td::before{content:attr(data-label);flex:0 0 38%;text-align:left;color:var(--mut);font-weight:700;font-size:13px}
+.admin-users-table td.au-name{display:block;text-align:left;font-size:18px;padding:2px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.admin-users-table td.au-name::before{display:none}
+.admin-users-table td.au-action{display:block;padding-top:10px}
+.admin-users-table td.au-action::before{display:none}
+.admin-users-table td.au-action .btn{width:100%}
+}
 .ms-hero{background:linear-gradient(135deg,#0a1f44,#14418f 55%,#0d6e8c);color:#fff;border:0}
 .ms-logo{font-size:34px;font-weight:900;letter-spacing:.5px}.ms-logo span{color:#5eead4}
 .ms-white{background:#fff;color:#0a1f44}.ms-ghostw{color:#fff!important;border-color:rgba(255,255,255,.7)!important}
