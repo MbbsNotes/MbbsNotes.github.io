@@ -323,9 +323,9 @@ $("#botNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclic
 /* Login gate (28 Dec 2026): QBank sections open only after registration/login.
    Homepage/cards stay visible; question data is not fetched before auth. */
 let authReady=false,pendingView=null,profileReady=false;
-const GATED_VIEWS=["qbank","msqbank","qbsection","custom","bookmarks","incorrect","revision","performance","history","attempt","results","msAttempt","msResults","admin","dashboard","profile"];
+const GATED_VIEWS=["qbank","msqbank","pyq","qbsection","custom","bookmarks","incorrect","revision","performance","history","attempt","results","msAttempt","msResults","admin","dashboard","profile"];
 function isAuthed(){try{return !!(window.firebase&&firebase.apps&&firebase.apps.length&&firebase.auth().currentUser)}catch(e){return false}}
-const QBANK_VIEWS=["qbank","msqbank","qbsection","custom","bookmarks","incorrect","revision","performance","history","attempt","results","msAttempt","msResults"];
+const QBANK_VIEWS=["qbank","msqbank","pyq","qbsection","custom","bookmarks","incorrect","revision","performance","history","attempt","results","msAttempt","msResults"];
 function needsPhone(){return isAuthed()&&profileReady&&!window.__cbqAdmin&&!normalizeMobile(S.profile&&S.profile.mobile)}
 function canAccessQbank(){return isAuthed()&&!needsPhone()}
 function vPhoneGate(){$("#app").innerHTML=`<div class="authwrap"><div class="card">
@@ -358,7 +358,7 @@ if(GATED_VIEWS.includes(v))pendingView=null;
 view=v;att=null;render()}
 function render(){document.title="Tonystark Qbank — Medical QBank for NEET PG, INI-CET, FMGE, UPSC CMS";renderNav();renderAuthNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bookmarks:vBookmarks,incorrect:vIncorrect,
 revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults,live:vLive,lobby:vLobby,quizAttempt:vQuizAttempt,quizResult:vQuizResult,
-qbsection:vQbSection,msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy,gate:vGate,phonegate:vPhoneGate};
+qbsection:vQbSection,pyq:vPyq,msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy,gate:vGate,phonegate:vPhoneGate};
 if(GATED_VIEWS.includes(view)&&!isAuthed()){pendingView=view;vGate()}else if(QBANK_VIEWS.includes(view)&&needsPhone()){pendingView=view;vPhoneGate()}else (m[view]||vHome)();window.scrollTo(0,0)}
 let bankLoading=false,bankLoadError="";
 function emptyBank(){if(manifestLoading&&!MANIFEST)return `<div class="card empty"><div class="big">⏳</div><h2>Loading subject list…</h2><p class="mut">Only a tiny list downloads first — subjects download when you open them.</p></div>`;
@@ -382,6 +382,7 @@ const bh=Math.round(d.n/max*(h-14));return `<rect x="${i*bw+4}" y="${h-bh}" widt
 const QBANKS=[
 {id:"cqbank",name:"CQBank",icon:"📚",status:()=>{const t=totalStats().total;return t?t.toLocaleString()+" questions · 325 tests":"23,689 questions · 325 tests"},open:()=>go("qbank")},
 {id:"msqbank",name:"MSqbank",icon:"🩺",status:()=> (typeof MS_MAN!=="undefined"&&MS_MAN)?MS_MAN.total.toLocaleString()+" questions · "+MS_MAN.tests+" tests":"4,068 questions · 203 tests",open:()=>go("msqbank")},
+{id:"pyq",name:"PYQ Qbank",icon:"🎯",status:()=>"4,293 PYQs · 27 sections",open:()=>go("pyq")},
 ...["A","B","C","D","E","F","G","H","I","J"].map(L=>({id:L.toLowerCase()+"qbank",name:L+" Qbank",icon:"🧠",empty:true,status:()=>"Coming Soon"}))];
 let curQbank=null;
 function openQbank(id){const q=QBANKS.find(x=>x.id===id);if(!q)return;
@@ -390,12 +391,48 @@ function qbankCardsHtml(){return `<h2 style="margin:4px 0 12px">📂 QBank Secti
 QBANKS.map(q=>`<div class="qbcard" role="button" tabindex="0" aria-label="Open ${q.name}" onclick="openQbank('${q.id}')" onkeydown="if(event.key==='Enter')openQbank('${q.id}')">
 <div class="qic">${q.icon}</div><h3>${q.name}</h3><div class="qst">${q.status()}</div>
 <button class="btn sm ${q.empty?"grey":""}" onclick="event.stopPropagation();openQbank('${q.id}')">${q.empty?"Coming Soon":"Open QBank →"}</button></div>`).join("")+"</div>"}
-function vQbSection(){const q=curQbank||QBANKS[2];
+function vQbSection(){const q=curQbank||QBANKS.find(x=>x.empty);
 $("#app").innerHTML=`<div class="card empty"><div class="big">${q.icon}</div><h1>${q.name}</h1>
 <p><span class="pill warn">Coming Soon</span></p>
 <p class="mut">Question bank coming soon.</p>
 <p class="mut small">This section is empty for now and ready for a future question bank import.</p>
 <div class="row" style="justify-content:center;margin-top:14px"><button class="btn grey" onclick="go('home')">← Back to Home</button></div></div>`}
+
+/* ---------- PYQ Qbank (29 Dec 2026) ----------
+   Separate homepage section with ONLY previous-year questions separated from
+   CQBank: topic exactly "Pyqs" or "<number> Pyqs" (not "All Qbank Qs
+   Excluding Pyqs"). Reuses CQBank lazy per-section data + attempt/resume/
+   bookmark/progress machinery — no duplicated question files, same question
+   identity, so progress/bookmarks are shared with CQBank. Counts below are
+   unique by normalized question text within each section (4,454 entries ->
+   4,293 subject-wise unique; 4,280 unique across all sections). */
+const PYQ_COUNTS={"Anatomy":172,"Anesthesia":80,"Biochemistry":208,"Cardiovascular System":150,"Community Medicine (PSM)":371,"Dermatology":163,"ENT":146,"Endocrine":117,"Forensic Medicine":161,"GI & Hepatobiliary System":89,"General Pathology":47,"General Pharmacology":54,"General Physiology":31,"Hematology":125,"Immunology":24,"Microbiology":329,"Neurology":127,"Obstetrics and Gynecology":489,"Ophthalmology":125,"Orthopedics":121,"Pediatrics":204,"Psychiatry":108,"Radiology":122,"Renal & Electrolytes":98,"Respiratory System":100,"Rheumatology":55,"Surgery":477};
+const PYQ_TOTAL=Object.values(PYQ_COUNTS).reduce((a,b)=>a+b,0);
+function isPyqTopic(t){return /^(\d+\s+)?Pyqs$/i.test(String(t||"").trim())}
+function pyqQuestions(subject){const seen=new Set(),out=[];
+pubQ().filter(q=>q.subject===subject&&isPyqTopic(q.topic)).forEach(q=>{
+const k=String(q.text||"").trim().toLowerCase().replace(/\s+/g," ");
+if(!seen.has(k)){seen.add(k);out.push(q)}});return out}
+function pyqCustom(){builder=newBuilder();builder.filter="pyq";builder.name="PYQ Custom Module";go("custom")}
+function vPyq(){const secs=Object.keys(PYQ_COUNTS);
+$("#app").innerHTML=`<h1>🎯 PYQ Qbank — ${PYQ_TOTAL.toLocaleString()} Previous Year Questions</h1>
+<div class="card"><p class="mut" style="margin:0">Subject-wise PYQs separated from CQBank — ${secs.length} sections. Practice with instant explanations or take a timed Exam. Progress &amp; bookmarks are shared with CQBank.</p>
+<div class="row" style="margin-top:12px"><button class="btn" onclick="pyqCustom()">🧩 Create PYQ Custom Module</button>
+<button class="btn grey" onclick="go('home')">← Back to Home</button></div></div>
+${cqContinueHtml()}
+<div class="grid g2">`+secs.map(s=>{const pp=cqSessionFor("PYQ — "+s,"practice"),ee=cqSessionFor("PYQ — "+s+" (Exam)","test"),dl=isDownloaded(s);
+return `<div class="card" style="margin:0"><h2>${ICONS[s]||"📚"} ${esc(s)} ${dl?'<span class="pill ok">Downloaded ✓</span>':`<span class="pill">⬇️ ${fmtMB(subjectBytes(s))}</span>`}</h2>
+<p class="mut small">${PYQ_COUNTS[s]} PYQs</p>
+<div class="row" style="margin-top:12px">${pp?`<button class="btn sm" onclick="practicePyq('${esc(s)}')">▶ Continue (${sessDone(pp)}/${pp.ids.length} attempted)</button><button class="btn grey sm" onclick="restartSession('${pp.key}')">Restart</button>`:`<button class="btn sm" onclick="practicePyq('${esc(s)}')">${dl?"▶ Practice PYQs":"⬇️ Download & practice"}</button>`}
+${ee?`<button class="btn sm" onclick="examPyq('${esc(s)}')">▶ Continue Exam (${sessDone(ee)}/${ee.ids.length})</button><button class="btn grey sm" onclick="restartSession('${ee.key}')">Restart</button>`:`<button class="btn grey sm" onclick="examPyq('${esc(s)}')">Exam</button>`}</div></div>`}).join("")+"</div>"}
+async function practicePyq(s){if(!await ensureSubject(s))return;
+const ids=pyqQuestions(s).map(q=>q.id);
+if(!ids.length)return toast("No PYQs found for "+s+".");
+practiceIds(ids,"PYQ — "+s)}
+async function examPyq(s){if(!await ensureSubject(s))return;
+const ids=pyqQuestions(s).map(q=>q.id);
+if(!ids.length)return toast("No PYQs found for "+s+".");
+startSession({name:"PYQ — "+s+" (Exam)",ids,mode:"test",timer:true,duration:Math.max(5,Math.round(ids.length*1.2)),immediate:false,neg:S.settings.neg,shuffleOpts:false})}
 function vHome(){const st=totalStats(),wk=weekly(),goal=S.settings.dailyGoal,doneToday=S.daily[today()]||0;
 const last=S.history[S.history.length-1];
 $("#app").innerHTML=`<div class="card"><h1>Welcome to Tonystark Qbank 👋</h1>
@@ -500,8 +537,9 @@ case "unattempted":return!(p&&p.attempts);case "attempted":return p&&p.attempts;
 case "correct":return p&&p.lastResult==="correct";case "incorrect":return p&&p.lastResult==="incorrect";
 case "bookmarked":return!!S.bookmarks[q.id];case "review":return p&&p.markedReview;
 case "recent":return(q.addedAt||0)>recentCut;case "clinical":return q.type==="clinical"||q.text.length>220;
-case "image":return!!(q.images&&q.images.length);case "pyq":return!!(q.exam&&q.year);
+case "image":return!!(q.images&&q.images.length);case "pyq":return isPyqTopic(q.topic);
 default:return true}});
+if(b.filter==="pyq"){const seen=new Set();l=l.filter(q=>{const k=String(q.text||"").trim().toLowerCase().replace(/\s+/g," ");if(seen.has(k))return false;seen.add(k);return true})}
 return l}
 function vCustom(){if(!builder)builder=newBuilder();const b=builder;
 const topics={};pubQ().filter(q=>!b.subjects.length||b.subjects.includes(q.subject))
