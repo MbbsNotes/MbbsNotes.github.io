@@ -186,7 +186,7 @@ if(!S||typeof S!=="object")S={};
 S.progress=S.progress||{};S.bookmarks=S.bookmarks||{};S.folders=S.folders||DEF_FOLDERS.slice();
 S.modules=S.modules||[];S.history=S.history||[];S.daily=S.daily||{};S.settings=S.settings||{};
 S.settings.dailyGoal=S.settings.dailyGoal||50;S.settings.neg=S.settings.neg??0.25;
-S.incorrectMeta=S.incorrectMeta||{};S.activeSession=S.activeSession||null;S.sessions=S.sessions||{};S.sessionDone=S.sessionDone||{};
+S.incorrectMeta=S.incorrectMeta||{};S.activeSession=S.activeSession||null;S.sessions=S.sessions||{};S.sessionDone=S.sessionDone||{};S.resets=S.resets||{};
 S.settings.downloadedSubjects=S.settings.downloadedSubjects||{};
 /* Bank replaced 28 Dec 2026: purge old-bank progress/cache once, keep MSqbank/settings/profile. */
 if(S.settings.bankGen!==BANK_GEN){S.progress={};S.bookmarks={};S.modules=[];S.history=[];S.daily={};S.incorrectMeta={};S.activeSession=null;S.sessions={};S.sessionDone={};S.settings.downloadedSubjects={};S.settings.bankGen=BANK_GEN;
@@ -427,11 +427,31 @@ pubQ().filter(q=>q.subject===subject&&isPyqTopic(q.topic)).forEach(q=>{
 const k=String(q.text||"").trim().toLowerCase().replace(/\s+/g," ");
 if(!seen.has(k)){seen.add(k);out.push(q)}});return out}
 function pyqCustom(){builder=newBuilder();builder.filter="pyq";builder.name="PYQ Custom Module";go("custom")}
+/* ---------- Reset attempted questions (per bank) ----------
+   CQBank and PYQ Qbank share one progress store, so resetting either
+   resets both (confirm text says so). MSqbank is independent.
+   Bookmarks are kept. S.resets timestamps are synced and mergeCloud
+   ignores pre-reset cloud entries, so a reset cannot be undone by
+   signing in on another device with old data. */
+function resetBtnHtml(bank,label,attempted,note){return `<div class="card"><h2>↩️ Reset attempted questions</h2>
+<p class="mut" style="margin:0">${attempted} attempted question${attempted===1?"":"s"} in ${label}. ${note} Bookmarks will be kept.</p>
+<div class="row" style="margin-top:12px"><button class="btn red" onclick="resetAttempted('${bank}')">Reset attempted questions</button></div></div>`}
+function resetAttempted(bank){const now=Date.now();S.resets=S.resets||{};
+if(bank==="ms"){if(!confirm("Reset MSqbank attempted questions?\n\nAll MSqbank attempted questions, progress, Continue sessions and test history will be cleared and attempted counts will become 0. Bookmarks will be kept. CQBank and PYQ Qbank will not change.\n\nThis cannot be undone."))return;
+S.resets.ms=now;S.msqbank.progress={};S.msqbank.sessions={};S.msqbank.sessionDone={};S.msqbank.active=null;S.msqbank.history=[];msAtt=null;clearInterval(msTimer);
+save();toast("MSqbank attempted questions reset ✓");render();return}
+const isPyq=bank==="pyq";
+if(!confirm(isPyq?"Reset PYQ Qbank attempted questions?\n\nPYQ progress is shared with CQBank, so all CQBank and PYQ attempted questions, progress, incorrect list, Continue sessions and test history will be cleared and attempted counts will become 0. Bookmarks will be kept. MSqbank will not change.\n\nThis cannot be undone."
+:"Reset CQBank attempted questions?\n\nAll CQBank attempted questions, progress, incorrect list, Continue sessions and test history will be cleared and attempted counts will become 0. PYQ Qbank progress is shared with CQBank, so PYQ attempted counts will also become 0. Bookmarks will be kept. MSqbank will not change.\n\nThis cannot be undone."))return;
+S.resets.cq=now;S.progress={};S.incorrectMeta={};S.sessions={};S.sessionDone={};S.activeSession=null;S.history=[];S.lastResult=null;att=null;
+(S.modules||[]).forEach(m=>{m.done=false});
+save();toast((isPyq?"PYQ Qbank":"CQBank")+" attempted questions reset ✓");render()}
 function vPyq(){const secs=Object.keys(PYQ_COUNTS);
 $("#app").innerHTML=`<h1>🎯 PYQ Qbank — ${PYQ_TOTAL.toLocaleString()} Previous Year Questions</h1>
 <div class="card"><p class="mut" style="margin:0">Subject-wise PYQs separated from CQBank — ${secs.length} sections. Practice with instant explanations or take a timed Exam. Progress &amp; bookmarks are shared with CQBank.</p>
 <div class="row" style="margin-top:12px"><button class="btn" onclick="pyqCustom()">🧩 Create PYQ Custom Module</button>
 <button class="btn grey" onclick="go('home')">← Back to Home</button></div></div>
+${resetBtnHtml("pyq","PYQ Qbank (shared with CQBank)",totalStats().attempted,"PYQ progress is shared with CQBank, so resetting here also resets CQBank attempted questions.")}
 ${cqContinueHtml()}
 <div class="grid g2">`+secs.map(s=>{const pp=cqSessionFor("PYQ — "+s,"practice"),ee=cqSessionFor("PYQ — "+s+" (Exam)","test"),dl=isDownloaded(s);
 return `<div class="card" style="margin:0"><h2>${ICONS[s]||"📚"} ${esc(s)} ${dl?'<span class="pill ok">Downloaded ✓</span>':`<span class="pill">⬇️ ${fmtMB(subjectBytes(s))}</span>`}</h2>
@@ -495,7 +515,7 @@ return `<div class="card"><h2>▶ Continue where you left</h2>${list.map(x=>`<p 
 function moduleBtnHtml(mod){const x=sessRecent(S.sessions).find(y=>y.moduleId===mod.id);
 return x?`<button class="btn sm" onclick="resumeSession('${x.key}')">▶ Continue (${sessDone(x)}/${x.ids.length})</button><button class="btn grey sm" onclick="restartSession('${x.key}')">Restart</button>`
 :`<button class="btn sm" onclick="startSaved('${mod.id}')">${mod.done?"Reattempt":"Resume / Start"}</button>`}
-function vQBank(){$("#app").innerHTML=`<h1>📚 CQBank — ${SUBJECTS.length} Sections · 325 Tests</h1>${cqContinueHtml()}
+function vQBank(){$("#app").innerHTML=`<h1>📚 CQBank — ${SUBJECTS.length} Sections · 325 Tests</h1>${resetBtnHtml("cq","CQBank",totalStats().attempted,"PYQ Qbank progress is shared with CQBank, so PYQ attempted counts will also become 0.")}${cqContinueHtml()}
 <div class="row" style="margin-bottom:14px"><input placeholder="Search subject or topic…" style="flex:1;min-width:200px"
 value="${esc(subjFilter)}" oninput="subjFilter=this.value;vQBankList()"></div><div id="subjList"></div>`;vQBankList()}
 function vQBankList(){const t=subjFilter.toLowerCase();
@@ -1008,8 +1028,21 @@ s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
 function mergeCloud(d){if(!d)return;const sameBank=d.bankGen===BANK_GEN;
 const newer=(a,b)=>((b&&b.lastAt)||0)>((a&&a.lastAt)||0)?b:a;
 const newerSess=(a,b)=>((b&&(b.updatedAt||b.startedAt))||0)>((a&&(a.updatedAt||a.startedAt))||0)?b:a;
+/* Reset guard: newest reset timestamp per bank wins; pre-reset
+   progress/sessions/history/incorrect entries never merge back. */
+S.resets=S.resets||{};const dResets=d.resets||{};
+const cqReset=Math.max(S.resets.cq||0,dResets.cq||0),msReset=Math.max(S.resets.ms||0,dResets.ms||0);
+if(cqReset>(S.resets.cq||0)){Object.keys(S.progress).forEach(id=>{if(((S.progress[id]||{}).lastAt||0)<=cqReset)delete S.progress[id]});
+Object.keys(S.incorrectMeta).forEach(id=>{if(((S.incorrectMeta[id]||{}).lastAt||0)<=cqReset)delete S.incorrectMeta[id]});
+Object.keys(S.sessions||{}).forEach(k=>{const x=S.sessions[k];if(((x&&(x.updatedAt||x.startedAt))||0)<=cqReset)delete S.sessions[k]});
+S.history=S.history.filter(h=>(h.at||0)>cqReset);if(S.activeSession&&((S.activeSession.updatedAt||S.activeSession.startedAt)||0)<=cqReset)S.activeSession=null}
+if(msReset>(S.resets.ms||0)&&S.msqbank){Object.keys(S.msqbank.progress||{}).forEach(id=>{if(((S.msqbank.progress[id]||{}).lastAt||0)<=msReset)delete S.msqbank.progress[id]});
+Object.keys(S.msqbank.sessions||{}).forEach(k=>{const x=S.msqbank.sessions[k];if(((x&&(x.updatedAt||x.startedAt))||0)<=msReset)delete S.msqbank.sessions[k]});
+S.msqbank.history=(S.msqbank.history||[]).filter(h=>(h.at||0)>msReset);
+if(S.msqbank.active&&((S.msqbank.active.updatedAt||S.msqbank.active.startedAt)||0)<=msReset)S.msqbank.active=null}
+S.resets={cq:cqReset,ms:msReset};
 if(sameBank){
-Object.entries(d.progress||{}).forEach(([id,v])=>{S.progress[id]=newer(S.progress[id],v)});
+Object.entries(d.progress||{}).forEach(([id,v])=>{if(((v&&v.lastAt)||0)>cqReset)S.progress[id]=newer(S.progress[id],v)});
 Object.entries(d.bookmarks||{}).forEach(([id,v])=>{const l=S.bookmarks[id];
 if(!l)S.bookmarks[id]=v;else S.bookmarks[id]={...newer(l,v),
 folders:[...new Set([...(l.folders||[]),...(v.folders||[])])],
@@ -1018,29 +1051,29 @@ S.folders=[...new Set([...(S.folders||[]),...(d.folders||[])])];
 const modIds=new Set(S.modules.map(m=>m.id));
 (d.modules||[]).forEach(m=>{if(!modIds.has(m.id))S.modules.push(m)});
 const histIds=new Set(S.history.map(h=>h.id));
-(d.history||[]).forEach(h=>{if(!histIds.has(h.id))S.history.push(h)});
+(d.history||[]).forEach(h=>{if(!histIds.has(h.id)&&(h.at||0)>cqReset)S.history.push(h)});
 S.history.sort((a,b)=>(a.at||0)-(b.at||0));
 Object.entries(d.daily||{}).forEach(([k,v])=>{S.daily[k]=Math.max(S.daily[k]||0,v||0)});
 S.sessions=S.sessions||{};S.sessionDone=S.sessionDone||{};
 if(S.activeSession&&S.activeSession.ids){const a=S.activeSession;a.key=a.key||sessKey("cq",a.mode,a.name,a.ids,a.moduleId);S.sessions[a.key]=newerSess(S.sessions[a.key],a)}
-Object.entries(d.sessions||{}).forEach(([k,v])=>{if(v&&v.ids)S.sessions[k]=newerSess(S.sessions[k],v)});
-if(d.activeSession&&d.activeSession.ids){const a=d.activeSession;a.key=a.key||sessKey("cq",a.mode,a.name,a.ids,a.moduleId);S.sessions[a.key]=newerSess(S.sessions[a.key],a)}
+Object.entries(d.sessions||{}).forEach(([k,v])=>{if(v&&v.ids&&((v.updatedAt||v.startedAt)||0)>cqReset)S.sessions[k]=newerSess(S.sessions[k],v)});
+if(d.activeSession&&d.activeSession.ids&&((d.activeSession.updatedAt||d.activeSession.startedAt)||0)>cqReset){const a=d.activeSession;a.key=a.key||sessKey("cq",a.mode,a.name,a.ids,a.moduleId);S.sessions[a.key]=newerSess(S.sessions[a.key],a)}
 Object.entries(d.sessionDone||{}).forEach(([k,t])=>{S.sessionDone[k]=Math.max(S.sessionDone[k]||0,t||0)});
 applySessionDone(S.sessions,S.sessionDone);
 S.activeSession=sessRecent(S.sessions)[0]||null;
 }if(d.msqbank){S.msqbank=S.msqbank||{progress:{},bookmarks:{},history:[],active:null,reports:{},overrides:{},deleted:{},downloaded:{}};
-Object.entries(d.msqbank.progress||{}).forEach(([id,v])=>{S.msqbank.progress[id]=newer(S.msqbank.progress[id],v)});
+Object.entries(d.msqbank.progress||{}).forEach(([id,v])=>{if(((v&&v.lastAt)||0)>msReset)S.msqbank.progress[id]=newer(S.msqbank.progress[id],v)});
 Object.entries(d.msqbank.bookmarks||{}).forEach(([id,v])=>{if(!S.msqbank.bookmarks[id])S.msqbank.bookmarks[id]=v});
-const mh=new Set(S.msqbank.history.map(h=>h.id));(d.msqbank.history||[]).forEach(h=>{if(!mh.has(h.id))S.msqbank.history.push(h)});
+const mh=new Set(S.msqbank.history.map(h=>h.id));(d.msqbank.history||[]).forEach(h=>{if(!mh.has(h.id)&&(h.at||0)>msReset)S.msqbank.history.push(h)});
 S.msqbank.history.sort((a,b)=>(a.at||0)-(b.at||0));
 S.msqbank.sessions=S.msqbank.sessions||{};S.msqbank.sessionDone=S.msqbank.sessionDone||{};
 if(S.msqbank.active&&S.msqbank.active.ids){const a=S.msqbank.active;a.key=a.key||sessKey("ms",a.mode,a.name,a.ids);S.msqbank.sessions[a.key]=newerSess(S.msqbank.sessions[a.key],a)}
-Object.entries(d.msqbank.sessions||{}).forEach(([k,v])=>{if(v&&v.ids)S.msqbank.sessions[k]=newerSess(S.msqbank.sessions[k],v)});
-if(d.msqbank.active&&d.msqbank.active.ids){const a=d.msqbank.active;a.key=a.key||sessKey("ms",a.mode,a.name,a.ids);S.msqbank.sessions[a.key]=newerSess(S.msqbank.sessions[a.key],a)}
+Object.entries(d.msqbank.sessions||{}).forEach(([k,v])=>{if(v&&v.ids&&((v.updatedAt||v.startedAt)||0)>msReset)S.msqbank.sessions[k]=newerSess(S.msqbank.sessions[k],v)});
+if(d.msqbank.active&&d.msqbank.active.ids&&((d.msqbank.active.updatedAt||d.msqbank.active.startedAt)||0)>msReset){const a=d.msqbank.active;a.key=a.key||sessKey("ms",a.mode,a.name,a.ids);S.msqbank.sessions[a.key]=newerSess(S.msqbank.sessions[a.key],a)}
 Object.entries(d.msqbank.sessionDone||{}).forEach(([k,t])=>{S.msqbank.sessionDone[k]=Math.max(S.msqbank.sessionDone[k]||0,t||0)});
 applySessionDone(S.msqbank.sessions,S.msqbank.sessionDone);
 S.msqbank.active=sessRecent(S.msqbank.sessions)[0]||null}
-if(sameBank)Object.entries(d.incorrectMeta||{}).forEach(([id,v])=>{const l=S.incorrectMeta[id];
+if(sameBank)Object.entries(d.incorrectMeta||{}).forEach(([id,v])=>{if(((v&&v.lastAt)||0)<=cqReset)return;const l=S.incorrectMeta[id];
 S.incorrectMeta[id]=l?{...newer(l,v),count:Math.max(l.count||0,v.count||0),
 revised:!!(l.revised||v.revised),mastered:!!(l.mastered||v.mastered)}:v})}
 async function initFirebase(){const c=fbConfig();if(!c)return;
@@ -1070,9 +1103,9 @@ renderAuthNav();
 loadQuizConfig();if(["settings","dashboard","profile","login","signup"].includes(view))render();
 if(view==="live"||view==="lobby")render()});
 let syncT=null;window.__cbqSync=()=>{const u=firebase.auth().currentUser;if(!u)return;
-clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,sessions,activeSession,sessionDone}=S;
+clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,sessions,activeSession,sessionDone,resets}=S;
 firebase.firestore().collection("cqbankUsers").doc(u.uid)
-.set({progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,sessions:sessions||{},activeSession:activeSession||null,sessionDone:sessionDone||{},bankGen:BANK_GEN,updatedAt:Date.now()},{merge:true})
+.set({progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,sessions:sessions||{},activeSession:activeSession||null,sessionDone:sessionDone||{},resets:resets||{},bankGen:BANK_GEN,updatedAt:Date.now()},{merge:true})
 .catch(e=>console.warn(e))},3000)}}
 catch(e){$("#syncBadge").textContent="Local mode (sync unavailable)";console.warn(e)}}
 async function fbAuth(kind){if(!window.firebase)return toast("Firebase still loading…");
@@ -2398,7 +2431,7 @@ ${MS_MAN.subjects.map(s=>{const x=msSubjectStats(s.name,s.count);return `<p clas
 <div class="card"><h2>🎯 Weak topics</h2>${weak.length?weak.map(w=>`<p><b>${esc(w.topic)}</b> <span class="mut small">${w.acc}% (${w.cor}/${w.at})</span></p>`).join(""):'<p class="mut">Not enough attempts yet.</p>'}</div>`}
 else if(msTab==="history"){body=`<div class="card"><h2>🕘 MSqbank Test History</h2>
 ${S.msqbank.history.length?S.msqbank.history.slice().reverse().map(h=>`<p><b>${esc(h.name)}</b> <span class="pill">${esc(h.mode)}</span><br><span class="mut small">${new Date(h.at).toLocaleString()} · ${h.correct} correct · ${h.incorrect} incorrect · ${h.unattempted} unattempted · ${h.accuracy}%</span></p>`).join(""):'<p class="mut">No tests completed yet.</p>'}</div>`}
-app.innerHTML=`<h1>🩺 MSqbank</h1>${msHero()}${msTabs()}${msContinueHtml()}${body}${msAdminHtml()}`;window.scrollTo(0,0)}
+app.innerHTML=`<h1>🩺 MSqbank</h1>${msHero()}${resetBtnHtml("ms","MSqbank",st.attempted,"CQBank and PYQ Qbank will not change.")}${msTabs()}${msContinueHtml()}${body}${msAdminHtml()}`;window.scrollTo(0,0)}
 function msCustomHtml(){const sel=msCustomSel;
 const chip=(set,val,label)=>`<span class="chip ${set.has(val)?"on":""}" onclick="msToggleSel('${set===sel.subjects?"subjects":set===sel.cats?"cats":"tests"}','${esc(val)}')">${esc(label||val)}</span>`;
 return `<div class="card"><h2>🧩 MSqbank Custom Module</h2>
