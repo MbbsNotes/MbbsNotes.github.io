@@ -729,11 +729,11 @@ $("#app").innerHTML=`<h1>📊 Performance</h1>${st.total?statCards(st):emptyBank
 <div class="card"><h2>Study activity (last 28 days)</h2><div class="cal">
 ${cal.map(c=>`<div class="${c.n?"hit":""}" title="${c.n} questions">${c.d}</div>`).join("")}</div></div>`}
 function vHistory(){$("#app").innerHTML=`<h1>🕘 Test History</h1><div class="card">
-${S.history.length?`<table><tr><th>Module</th><th>Date</th><th>Score</th><th>Accuracy</th><th>Time</th><th></th></tr>
-${S.history.slice().reverse().map(h=>`<tr><td><b>${esc(h.name)}</b><br><span class="mut small">${h.mode}</span></td>
-<td>${new Date(h.at).toLocaleString()}</td><td>${h.marks}/${h.maxMarks}</td><td>${h.accuracy}%</td>
-<td>${Math.floor(h.seconds/60)}m ${h.seconds%60}s</td>
-<td><button class="btn grey sm" onclick="S.lastResult=S.history.find(x=>x.id==='${h.id}');view='results';render()">Review</button></td></tr>`).join("")}</table>`
+${S.history.length?`<table class="resp-table"><tr><th>Module</th><th>Date</th><th>Score</th><th>Accuracy</th><th>Time</th><th></th></tr>
+${S.history.slice().reverse().map(h=>`<tr><td class="rt-name"><b>${esc(h.name)}</b><br><span class="mut small">${h.mode}</span></td>
+<td data-label="Date">${new Date(h.at).toLocaleString()}</td><td data-label="Score">${h.marks}/${h.maxMarks}</td><td data-label="Accuracy">${h.accuracy}%</td>
+<td data-label="Time">${Math.floor(h.seconds/60)}m ${h.seconds%60}s</td>
+<td class="rt-action"><button class="btn grey sm" onclick="S.lastResult=S.history.find(x=>x.id==='${h.id}');view='results';render()">Review</button></td></tr>`).join("")}</table>`
 :'<p class="mut">No tests yet. Create a custom module to begin.</p>'}</div>`}
 /* ---------- Bookmarks ---------- */
 let bmFilter={folder:"",subject:"",q:""};
@@ -1776,12 +1776,12 @@ b.score-a.score||b.accuracy-a.accuracy||a.timeTakenSec-b.timeTakenSec||a.submitt
 function leaderboardHtml(quizId,rows){const u=fbUser();
 if(!rows.length)return`<p class="mut">No submissions yet. Be the first on the leaderboard!</p>`;
 const medal=i=>i===0?"🥇":i===1?"🥈":i===2?"🥉":(i+1);
-return `<table><tr><th>Rank</th><th>Student</th><th>Score</th><th>Accuracy</th><th>✅/❌</th><th>Time</th></tr>
+return `<table class="resp-table"><tr><th>Rank</th><th>Student</th><th>Score</th><th>Accuracy</th><th>✅/❌</th><th>Time</th></tr>
 ${rows.map((r,i)=>`<tr class="${u&&r.uid===u.uid?"myrow":""} lb${i<3?i+1:""}">
-<td><b>${medal(i)}</b></td>
-<td><span class="avatar">${esc((r.displayName||"S").slice(0,1).toUpperCase())}</span> ${esc(r.displayName||"Student")}${u&&r.uid===u.uid?" (You)":""}</td>
-<td><b>${r.score}</b>/${r.maxScore||""}</td><td>${r.accuracy}%</td>
-<td>${r.correct}/${r.incorrect}</td><td>${Math.floor(r.timeTakenSec/60)}m ${r.timeTakenSec%60}s</td></tr>`).join("")}
+<td data-label="Rank"><b>${medal(i)}</b></td>
+<td class="rt-name"><span class="avatar">${esc((r.displayName||"S").slice(0,1).toUpperCase())}</span> ${esc(r.displayName||"Student")}${u&&r.uid===u.uid?" (You)":""}</td>
+<td data-label="Score"><span><b>${r.score}</b>/${r.maxScore||""}</span></td><td data-label="Accuracy">${r.accuracy}%</td>
+<td data-label="✅/❌">${r.correct}/${r.incorrect}</td><td data-label="Time">${Math.floor(r.timeTakenSec/60)}m ${r.timeTakenSec%60}s</td></tr>`).join("")}
 </table><p class="mut small">Tie-break: score → accuracy → faster time → earlier submission. Updates in real time.</p>`}
 function showLeaderboard(quizId,quiet){let box=$("#lbBox");
 if(!box){const m=allQuizzes().find(x=>x.quizId===quizId);if(m){lobbyMeta=m;view="lobby";render();box=$("#lbBox")}}

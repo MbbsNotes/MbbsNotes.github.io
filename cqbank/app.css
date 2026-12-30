@@ -83,6 +83,19 @@ padding:11px 12px;border-radius:9px;font-weight:600}
 .qbcard .btn{margin-top:auto}
 @media(max-width:1024px){.qbgrid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:640px){.qbgrid{grid-template-columns:repeat(2,1fr);gap:10px}.qbcard{padding:14px 8px}.qbcard .qic{font-size:28px}.qbcard h3{font-size:15px}}
+/* Test History + Leaderboard: cards on phones (30 Dec 2026) */
+@media(max-width:760px){
+.resp-table,.resp-table tbody{display:block;width:100%}
+.resp-table tr:first-child{display:none}
+.resp-table tr{display:block;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px;background:var(--card);box-shadow:var(--sh)}
+.resp-table td{border:0;padding:6px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:14px;text-align:right;overflow-wrap:anywhere;word-break:break-word}
+.resp-table td::before{content:attr(data-label);flex:0 0 38%;text-align:left;color:var(--mut);font-weight:700;font-size:13px}
+.resp-table td.rt-name{display:block;text-align:left;font-size:17px;padding:2px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.resp-table td.rt-name::before{display:none}
+.resp-table td.rt-action{display:block;padding-top:10px}
+.resp-table td.rt-action::before{display:none}
+.resp-table td.rt-action .btn{width:100%;white-space:nowrap;line-height:1.4}
+}
 /* Admin Registered Users: cards on phones (28 Dec 2026) */
 .admin-users-wrap{overflow-x:auto}
 @media(max-width:760px){
