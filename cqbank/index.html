@@ -140,7 +140,9 @@ const SUBJECTS=["Anatomy", "Anesthesia", "Biochemistry", "Cardiovascular System"
 const ICONS={"Anatomy": "🦴", "Anesthesia": "💉", "Biochemistry": "🧪", "Cardiovascular System": "❤️", "Community Medicine (PSM)": "🌍", "Dermatology": "🧴", "ENT": "👂", "Endocrine": "🦋", "Forensic Medicine": "⚖️", "GI & Hepatobiliary System": "🫃", "General Pathology": "🔬", "General Pharmacology": "💊", "General Physiology": "🫀", "Hematology": "🩸", "Immunology": "🛡️", "Microbiology": "🦠", "Neurology": "🧠", "Obstetrics and Gynecology": "🤰", "Ophthalmology": "👁️", "Orthopedics": "🦿", "Pediatrics": "🧒", "Psychiatry": "🧠", "Radiology": "🩻", "Renal & Electrolytes": "🫘", "Respiratory System": "🫁", "Rheumatology": "🦵", "Surgery": "🩹", "Grand Tests": "🏆", "Mini Tests": "⚡"};
 const EXAMS=["NEET PG","INI-CET","FMGE","UPSC CMS","MBBS","Other"];
 const DEF_FOLDERS=["Important Questions","High Yield","PYQs","Difficult Questions","Last Minute Revision","Frequently Asked","My Mistakes"];
-const LS="cbqbank_v1";
+const QUIZ_PAUSED=true;
+let LS="cbqbank_v1";
+const lsKeyFor=uid=>uid?"cbqbank_v1_"+uid:"cbqbank_v1_guest";
 const DEFAULT_BANK_URLS=[];const BANK_GEN="cqcore2026";
 const BANK_MANIFEST_URL="https://mbbsnotes.github.io/cqbank/data/cqcore/manifest.json";
 /* Firestore-gated bank data (28 Dec 2026): chunks live in qbankData docs,
@@ -182,22 +184,43 @@ const sessRecent=map=>Object.values(map||{}).filter(x=>x&&x.ids&&x.ids.length).s
 function pruneSessions(map,keepKey){sessRecent(map).slice(30).forEach(x=>{if(x.key!==keepKey)delete map[x.key]})}
 function applySessionDone(map,done){Object.entries(done||{}).forEach(([k,t])=>{if(map[k]&&(map[k].updatedAt||map[k].startedAt||0)<=t)delete map[k]})}
 let S; try{S=JSON.parse(localStorage.getItem(LS))||null}catch(e){S=null}
-if(!S||typeof S!=="object")S={};
+function normalizeS(){if(!S||typeof S!=="object")S={};
 S.progress=S.progress||{};S.bookmarks=S.bookmarks||{};S.folders=S.folders||DEF_FOLDERS.slice();
 S.modules=S.modules||[];S.history=S.history||[];S.daily=S.daily||{};S.settings=S.settings||{};
 S.settings.dailyGoal=S.settings.dailyGoal||50;S.settings.neg=S.settings.neg??0.25;
 S.incorrectMeta=S.incorrectMeta||{};S.activeSession=S.activeSession||null;S.sessions=S.sessions||{};S.sessionDone=S.sessionDone||{};S.resets=S.resets||{};
 S.settings.downloadedSubjects=S.settings.downloadedSubjects||{};
-/* Bank replaced 28 Dec 2026: purge old-bank progress/cache once, keep MSqbank/settings/profile. */
-if(S.settings.bankGen!==BANK_GEN){S.progress={};S.bookmarks={};S.modules=[];S.history=[];S.daily={};S.incorrectMeta={};S.activeSession=null;S.sessions={};S.sessionDone={};S.settings.downloadedSubjects={};S.settings.bankGen=BANK_GEN;
-try{localStorage.removeItem("cbqbank_manifest");localStorage.removeItem("cbqbank_questions");localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
-/* Migrate legacy single activeSession into the sessions map. */
+S.quiz=S.quiz||{};S.quiz.results=S.quiz.results||{};S.quiz.active=S.quiz.active||null;
+if(S.quiz.notify===undefined)S.quiz.notify=true;S.quiz.displayName=S.quiz.displayName||"";
+S.msqbank=S.msqbank||{progress:{},bookmarks:{},history:[],active:null,reports:{},overrides:{},deleted:{},downloaded:{}};
+["progress","bookmarks","reports","overrides","deleted","downloaded"].forEach(k=>S.msqbank[k]=S.msqbank[k]||{});
+S.msqbank.history=S.msqbank.history||[];S.msqbank.sessions=S.msqbank.sessions||{};S.msqbank.sessionDone=S.msqbank.sessionDone||{};
+if(S.settings.bankGen!==BANK_GEN){S.progress={};S.bookmarks={};S.modules=[];S.history=[];S.daily={};S.incorrectMeta={};S.activeSession=null;S.sessions={};S.sessionDone={};S.settings.downloadedSubjects={};S.settings.bankGen=BANK_GEN}
 if(S.activeSession&&S.activeSession.ids){const a=S.activeSession;a.key=a.key||sessKey("cq",a.mode,a.name,a.ids,a.moduleId);a.updatedAt=a.updatedAt||a.startedAt||Date.now();if(!S.sessions[a.key]||a.updatedAt>(S.sessions[a.key].updatedAt||0))S.sessions[a.key]=a;S.activeSession=S.sessions[a.key]}
 applySessionDone(S.sessions,S.sessionDone);
 if(!S.activeSession||!S.sessions[S.activeSession.key])S.activeSession=sessRecent(S.sessions)[0]||null;
+if(S.msqbank.active&&S.msqbank.active.ids){const a=S.msqbank.active;a.key=a.key||sessKey("ms",a.mode,a.name,a.ids);a.updatedAt=a.updatedAt||a.startedAt||Date.now();if(!S.msqbank.sessions[a.key]||a.updatedAt>(S.msqbank.sessions[a.key].updatedAt||0))S.msqbank.sessions[a.key]=a;S.msqbank.active=S.msqbank.sessions[a.key]}
+applySessionDone(S.msqbank.sessions,S.msqbank.sessionDone);
+if(!S.msqbank.active||!S.msqbank.sessions[S.msqbank.active.key])S.msqbank.active=sessRecent(S.msqbank.sessions)[0]||null}
+normalizeS();
+/* Shared-device isolation: each account has its own localStorage slot.
+   Legacy single-slot data is adopted only when it provably belongs to the
+   signing-in account (stored owner/profile uid match); otherwise the new
+   account starts clean locally and cloud merge restores its own data. */
+function switchAccountState(uid){uid=uid||null;
+try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}
+const key=lsKeyFor(uid);let next=null;
+try{next=JSON.parse(localStorage.getItem(key))||null}catch(e){next=null}
+if(!next&&uid){let legacy=null;try{legacy=JSON.parse(localStorage.getItem("cbqbank_v1"))||null}catch(e){}
+if(legacy&&(legacy._ownerUid===uid||(legacy.profile&&legacy.profile.uid===uid)))next=legacy}
+S=next&&typeof next==="object"?next:{};LS=key;S._ownerUid=uid;normalizeS();
+if(!uid)S.profile=null;
+try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}
+att=null;try{msAtt=null}catch(e){}}
 function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){toast("Storage full — export a backup from Settings.")} if(window.__cbqSync)window.__cbqSync();}
 let Q=[]; /* questions in memory; persisted in IndexedDB */
 let view="home", att=null, builder=null, adminOK=false, lastImport=null, searchQ="";
+function keepFocus(id,fn){const el=document.getElementById(id);const st=el?el.selectionStart:null,en=el?el.selectionEnd:null;fn();const n=document.getElementById(id);if(n){n.focus();try{n.setSelectionRange(st,en)}catch(e){}}}
 function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3400)}
 /* ---------- IndexedDB for questions ---------- */
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open("cbqbank_db_v4",1);
@@ -331,8 +354,8 @@ await persistQuestions();toast("Downloaded bank cleared. Progress kept ✓");ren
 /* ---------- Navigation ---------- */
 const NAV=[["home","🏠","Home"],["live","🏆","Live Quiz"],["qbank","📚","CQBank"],["msqbank","🩺","MSqbank"],["custom","🧩","Custom Modules"],["bookmarks","🔖","Bookmarks"],
 ["incorrect","❌","Incorrect"],["revision","🔁","Revision"],["performance","📊","Performance"],["history","🕘","Test History"],["settings","⚙️","Settings"]];
-function renderNav(){$("#sideNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')">${n[1]} ${n[2]}</button>`).join("");
-$("#botNav").innerHTML=NAV.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')"><span class="ic">${n[1]}</span>${n[2].split(" ")[0]}</button>`).join("")}
+function renderNav(){const nav=QUIZ_PAUSED?NAV.filter(n=>n[0]!=="live"):NAV;$("#sideNav").innerHTML=nav.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')">${n[1]} ${n[2]}</button>`).join("");
+$("#botNav").innerHTML=nav.map(n=>`<button class="${view===n[0]?"on":""}" onclick="go('${n[0]}')"><span class="ic">${n[1]}</span>${n[2].split(" ")[0]}</button>`).join("")}
 /* Login gate (28 Dec 2026): QBank sections open only after registration/login.
    Homepage/cards stay visible; question data is not fetched before auth. */
 let authReady=false,pendingView=null,profileReady=false;
@@ -509,10 +532,10 @@ practiceIds(shuffle(ids).slice(0,25),"Quick Revision")}
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 /* ---------- QBank subjects ---------- */
 let subjFilter="";
-function cqSessionFor(name,mode){return sessRecent(S.sessions).find(x=>x.name===name&&(x.mode||"practice")===(mode||"practice"))||null}
+function cqSessionFor(name,mode){return sessRecent(S.sessions).find(x=>!x.moduleId&&x.name===name&&(x.mode||"practice")===(mode||"practice"))||null}
 function cqContinueHtml(){const list=sessRecent(S.sessions).slice(0,5);if(!list.length)return"";
 return `<div class="card"><h2>▶ Continue where you left</h2>${list.map(x=>`<p class="row" style="justify-content:space-between"><span><b>${esc(x.name)}</b> <span class="mut small">${sessDone(x)}/${x.ids.length} attempted · ${x.mode==="test"?"Exam":"Practice"}</span></span><span class="row"><button class="btn sm" onclick="resumeSession('${x.key}')">Continue</button><button class="btn grey sm" onclick="restartSession('${x.key}')">Restart</button></span></p>`).join("")}</div>`}
-function moduleBtnHtml(mod){const x=sessRecent(S.sessions).find(y=>y.moduleId===mod.id);
+function moduleBtnHtml(mod){const x=sessRecent(S.sessions).find(y=>y.moduleId===mod.id&&(y.ids||[]).join(",")===(mod.ids||[]).join(","));
 return x?`<button class="btn sm" onclick="resumeSession('${x.key}')">▶ Continue (${sessDone(x)}/${x.ids.length})</button><button class="btn grey sm" onclick="restartSession('${x.key}')">Restart</button>`
 :`<button class="btn sm" onclick="startSaved('${mod.id}')">${mod.done?"Reattempt":"Resume / Start"}</button>`}
 function vQBank(){$("#app").innerHTML=`<h1>📚 CQBank — ${SUBJECTS.length} Sections · 325 Tests</h1>${resetBtnHtml("cq","CQBank",totalStats().attempted,"PYQ Qbank progress is shared with CQBank, so PYQ attempted counts will also become 0.")}${cqContinueHtml()}
@@ -586,8 +609,8 @@ $("#app").innerHTML=`<h1>🧩 Custom Module Builder</h1>${emptyBank()}
 <div class="card"><h2>1 · Subjects</h2><div class="row"><button class="btn grey sm" onclick="bAllSubj()">Select all</button>
 <button class="btn grey sm" onclick="builder.subjects=[];vCustom()">Clear all</button></div><p>
 ${SUBJECTS.map(s=>`<span class="chip ${b.subjects.includes(s)?"on":""}" onclick="bToggle('subjects','${esc(s)}')">${ICONS[s]} ${esc(s)}</span>`).join("")}</p></div>
-<div class="card"><h2>2 · Topics</h2><input placeholder="Search topics…" value="${esc(b.topicSearch)}"
-oninput="builder.topicSearch=this.value;vCustom()" style="width:100%"><p>
+<div class="card"><h2>2 · Topics</h2><input id="topicSearch" placeholder="Search topics…" value="${esc(b.topicSearch)}"
+oninput="builder.topicSearch=this.value;keepFocus('topicSearch',vCustom)" style="width:100%"><p>
 ${Object.entries(topics).filter(([k])=>k.toLowerCase().includes(b.topicSearch.toLowerCase())).slice(0,200)
 .map(([k,n])=>`<span class="chip ${b.topics.includes(k)?"on":""}" onclick="bToggle('topics','${esc(k).replace(/'/g,"\\'")}')">${esc(k.split("||")[1])} <small>(${n})</small></span>`).join("")
 ||'<span class="mut">Topics appear after a subject is downloaded.</span>'}</p>
@@ -666,7 +689,10 @@ let timerInt=null;
 function findCqSession(mod,ids){S.sessions=S.sessions||{};
 const key=sessKey("cq",mod.mode,mod.name,ids,mod.id);
 if(S.sessions[key])return S.sessions[key];
-return sessRecent(S.sessions).find(x=>(mod.id&&x.moduleId===mod.id)||(x.name===mod.name&&(x.mode||"practice")===(mod.mode||"practice")))||null}
+/* Exact identity only: same module id AND same question set. A different
+   module that merely shares the name must never resume this session. */
+const idSet=(ids||[]).join(",");
+return sessRecent(S.sessions).find(x=>mod.id&&x.moduleId===mod.id&&(x.ids||[]).join(",")===idSet)||null}
 function startSession(mod,opts){opts=opts||{};const ids=mod.ids.filter(id=>qById(id));
 if(!ids.length)return toast("Questions for this module are no longer in the bank.");
 const existing=opts.restart?null:findCqSession(mod,ids);
@@ -896,8 +922,8 @@ const list=ids.map(qById).filter(q=>(!bmFilter.folder||(S.bookmarks[q.id].folder
 $("#app").innerHTML=`<h1>🔖 Bookmarks (${allIds.length})</h1>
 ${missing?`<div class="card"><p class="mut">${missing} bookmarked question(s) are in subjects not downloaded on this device.</p>
 <button class="btn teal sm" onclick="ensureForIds(Object.keys(S.bookmarks)).then(()=>vBookmarks())">⬇️ Download needed subjects</button></div>`:""}
-<div class="card"><div class="row"><input placeholder="Search bookmarks…" value="${esc(bmFilter.q)}"
-oninput="bmFilter.q=this.value;vBookmarks()" style="flex:1;min-width:180px">
+<div class="card"><div class="row"><input id="bmSearch" placeholder="Search bookmarks…" value="${esc(bmFilter.q)}"
+oninput="bmFilter.q=this.value;keepFocus('bmSearch',vBookmarks)" style="flex:1;min-width:180px">
 <select onchange="bmFilter.subject=this.value;vBookmarks()"><option value="">All subjects</option>
 ${SUBJECTS.map(s=>`<option ${bmFilter.subject===s?"selected":""}>${esc(s)}</option>`).join("")}</select>
 <button class="btn teal" ${list.length?"":"disabled"} onclick="practiceIds(${JSON.stringify(allIds)},'Bookmarks Revision')">▶ Module from these</button></div>
@@ -996,12 +1022,12 @@ ${window.__cbqUser?`<div class="row">${avatarHtml(40)}
 :`<p><span class="pill warn">Local mode</span> Add a Firebase config for login &amp; cross-device sync.
 Everything works locally without it; progress stays in this browser.</p>`}
 <p class="mut small">Free Spark plan is enough to start. Sync covers progress, bookmarks, notes, modules and history — not the question bank or images.</p></div>
-<div class="card"><h2>🏆 Live Quiz</h2>
+${QUIZ_PAUSED?"":`<div class="card"><h2>🏆 Live Quiz</h2>
 <label class="f">Leaderboard display name<input value="${esc(S.quiz.displayName||"")}" placeholder="Your name for leaderboards"
 onchange="S.quiz.displayName=this.value.trim();save();toast('Saved')"></label>
 <p><label><input type="checkbox" ${S.quiz.notify?"checked":""} onchange="S.quiz.notify=this.checked;save();toast('Saved')">
  In-app quiz notifications (starting soon / live / results)</label></p>
-<p class="mut small">Notifications show inside the app only — no push notifications on the free plan.</p></div>
+<p class="mut small">Notifications show inside the app only — no push notifications on the free plan.</p></div>`}
 <div class="card"><h2>💾 Backup</h2><div class="row">
 <button class="btn grey" onclick="download('cqbank-progress-backup.json',JSON.stringify(S,null,1))">Export progress backup</button>
 <label class="btn grey" style="display:inline-block">Import progress backup
@@ -1017,7 +1043,7 @@ ${dl?'<span class="pill ok">Downloaded ✓</span>':`<button class="btn grey sm" 
 <p class="mut small">Clearing removes downloaded questions only — progress, bookmarks, notes, modules and history are kept.</p></div>
 ${window.__cbqAdmin?`<div class="card"><h2>🛠️ Admin</h2><p class="mut">Import questions, edit bank, review incomplete items.</p><button class="btn" onclick="go('admin')">Open Admin</button></div>`:""}`}
 function importProgress(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);
-if(!d||typeof d!=="object"||!d.progress)throw 0;S=d;save();toast("Progress restored.");render()}
+if(!d||typeof d!=="object"||!d.progress)throw 0;const owner=S._ownerUid;S=d;S._ownerUid=owner;normalizeS();save();toast("Progress restored.");render()}
 catch(e){toast("Invalid backup file.")}})}
 function saveFirebase(){try{const c=JSON.parse($("#fbCfg").value);
 if(!c.apiKey||!c.projectId)throw 0;S.settings.firebaseConfig=c;save();initFirebase();toast("Firebase connecting…");if(adminOK)vAdmin();else vSettings()}
@@ -1076,6 +1102,20 @@ S.msqbank.active=sessRecent(S.msqbank.sessions)[0]||null}
 if(sameBank)Object.entries(d.incorrectMeta||{}).forEach(([id,v])=>{if(((v&&v.lastAt)||0)<=cqReset)return;const l=S.incorrectMeta[id];
 S.incorrectMeta[id]=l?{...newer(l,v),count:Math.max(l.count||0,v.count||0),
 revised:!!(l.revised||v.revised),mastered:!!(l.mastered||v.mastered)}:v})}
+let syncT=null,syncWarned=false;
+function buildSyncPayload(){const {progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,sessions,activeSession,sessionDone,resets}=S;
+let payload={progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,sessions:sessions||{},activeSession:activeSession||null,sessionDone:sessionDone||{},resets:resets||{},bankGen:BANK_GEN,updatedAt:Date.now()};
+const size=()=>new Blob([JSON.stringify(payload)]).size;let trimmed=false;
+/* Firestore doc limit is 1 MiB: trim oldest/bulkiest sync-only data instead
+   of failing silently. Local data is never trimmed. */
+if(size()>950000){trimmed=true;payload={...payload,activeSession:null,
+history:(history||[]).slice(-100),
+sessions:Object.fromEntries(sessRecent(sessions).slice(0,10).map(x=>[x.key,x]))}}
+if(size()>950000){payload={...payload,history:(payload.history||[]).slice(-30),
+sessions:Object.fromEntries(sessRecent(payload.sessions).slice(0,3).map(x=>[x.key,x])),
+msqbank:msqbank?{...msqbank,history:(msqbank.history||[]).slice(-30),active:null,
+sessions:Object.fromEntries(sessRecent(msqbank.sessions).slice(0,3).map(x=>[x.key,x]))}:msqbank}}
+return{payload,trimmed,bytes:size()}}
 async function initFirebase(){const c=fbConfig();if(!c)return;
 try{if(!window.firebase){const v="10.12.2";
 await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-app-compat.js`);
@@ -1084,7 +1124,7 @@ await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore-com
 if(!firebase.apps.length)firebase.initializeApp(c);
 try{const rr=await firebase.auth().getRedirectResult();
 if(rr&&rr.user)toast("Welcome ✓")}catch(e){handleAuthErr(e)}
-firebase.auth().onAuthStateChanged(async u=>{authReady=true;window.__cbqUser=u?u.email:"";profileReady=false;
+firebase.auth().onAuthStateChanged(async u=>{authReady=true;switchAccountState(u?u.uid:null);window.__cbqUser=u?u.email:"";profileReady=false;
 window.__cbqName=u?(u.displayName||""):"";await checkAdmin(u?u.email:"");if(!u)adminOK=false;
 if(u){await ensureProfile(u);profileReady=true;
 if(needsPhone()){Q=[];MS_Q={};MS_LOADED={};att=null;msAtt=null;
@@ -1096,17 +1136,26 @@ else{Q=[];MS_Q={};MS_LOADED={};att=null;msAtt=null;if(GATED_VIEWS.includes(view)
 if(u&&u.displayName){S.quiz=S.quiz||{};if(!S.quiz.displayName){S.quiz.displayName=u.displayName;save()}}
 $("#syncBadge").textContent=u?"☁️ Synced":"☁️ Signed out";
 if(u){try{const doc=await firebase.firestore().collection("cqbankUsers").doc(u.uid).get();
-if(doc.exists){mergeCloud(doc.data());localStorage.setItem(LS,JSON.stringify(S));render();
+if(doc.exists&&S._ownerUid===u.uid){mergeCloud(doc.data());localStorage.setItem(LS,JSON.stringify(S));render();
 toast("Synced from cloud ☁️");if(window.__cbqSync)window.__cbqSync()}}catch(e){console.warn(e)}}
 if(!u){S.profile=null;window.__cbqProfile=null}
 renderAuthNav();
 loadQuizConfig();if(["settings","dashboard","profile","login","signup"].includes(view))render();
 if(view==="live"||view==="lobby")render()});
-let syncT=null;window.__cbqSync=()=>{const u=firebase.auth().currentUser;if(!u)return;
-clearTimeout(syncT);syncT=setTimeout(()=>{const {progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,sessions,activeSession,sessionDone,resets}=S;
-firebase.firestore().collection("cqbankUsers").doc(u.uid)
-.set({progress,bookmarks,folders,modules,history,daily,incorrectMeta,msqbank,sessions:sessions||{},activeSession:activeSession||null,sessionDone:sessionDone||{},resets:resets||{},bankGen:BANK_GEN,updatedAt:Date.now()},{merge:true})
-.catch(e=>console.warn(e))},3000)}}
+let syncT=null,syncWarned=false;
+window.__cbqSync=()=>{const u=firebase.auth().currentUser;if(!u||S._ownerUid!==u.uid)return;
+const uid=u.uid;clearTimeout(syncT);syncT=setTimeout(()=>{
+const cur=firebase.auth().currentUser;
+if(!cur||cur.uid!==uid||S._ownerUid!==uid)return;
+const {payload,trimmed,bytes}=buildSyncPayload();
+if(bytes>1048000){$("#syncBadge").textContent="⚠️ Sync too large";
+if(!syncWarned){syncWarned=true;toast("Cloud sync paused: progress data is too large for one sync document. Export a backup from Settings — local progress is safe.")}
+return}
+firebase.firestore().collection("cqbankUsers").doc(uid).set(payload,{merge:true})
+.then(()=>{$("#syncBadge").textContent="☁️ Synced";
+if(trimmed&&!syncWarned){syncWarned=true;toast("Synced (older history trimmed in cloud copy only — local data kept).")}})
+.catch(e=>{console.warn(e);$("#syncBadge").textContent="⚠️ Sync failed";
+if(!syncWarned){syncWarned=true;toast("Cloud sync failed — local progress is safe on this device. Check connection and reopen the app.")}})},3000)}}
 catch(e){$("#syncBadge").textContent="Local mode (sync unavailable)";console.warn(e)}}
 async function fbAuth(kind){if(!window.firebase)return toast("Firebase still loading…");
 const email=($("#fbEmail")||{}).value,pass=($("#fbPass")||{}).value;
@@ -1210,7 +1259,7 @@ if(m)m.style.display="none"});
 window.addEventListener("resize",()=>{const m=document.getElementById("userMenu");
 if(m)m.style.display="none"});
 async function fbLogout(){try{if(window.firebase)await firebase.auth().signOut()}catch(e){}
-S.profile=null;save();toast("Logged out. See you soon 👋");go("home")}
+toast("Logged out. See you soon 👋");go("home")}
 function pwField(id,label,ph,oninput){return `<label class="f">${label}
 <span class="pwrow"><input id="${id}" type="password" placeholder="${ph||""}" autocomplete="${id==="liPass"?"current-password":"new-password"}"
 ${oninput?`oninput="${oninput}"`:""} style="flex:1">
@@ -1320,7 +1369,7 @@ catch(e){console.warn("profile write (rules may be pending)",e)}}
 if(isDisabledProfile(prof)&&!window.__cbqAdmin){
 toast("⛔ This account has been deactivated by the admin. Contact support if this is a mistake.");
 try{await firebase.auth().signOut()}catch(e){}
-S.profile=null;save();go("login");return null}
+go("login");return null}
 renderAuthNav();return prof}
 function vTerms(){$("#app").innerHTML=`<div class="card"><h1>Terms of Use — Tonystark Qbank</h1>
 <p class="mut small">Simple, honest terms for students using Tonystark Qbank.</p>
@@ -1381,7 +1430,7 @@ ${u?`<div class="row"><button class="btn grey sm" onclick="go('profile')">⚙️
 </div><p style="margin-top:14px">
 ${S.activeSession?`<button class="btn" onclick="resumeSession()">▶ Continue Practice: ${esc(S.activeSession.name)} (${sessDone(S.activeSession)}/${S.activeSession.ids.length} attempted)</button>`
 :`<button class="btn" onclick="go('qbank')">▶ Continue Practice</button>`}
-<button class="btn teal" onclick="go('live')">🏆 Live Quiz</button>
+${QUIZ_PAUSED?"":'<button class="btn teal" onclick="go(\'live\')">🏆 Live Quiz</button>'}
 <button class="btn ghost" onclick="go('custom')">🧩 Custom Module</button></p></div>
 ${st.total?statCards(st):emptyBank()}
 <div class="grid g2" style="margin-top:16px">
@@ -1391,13 +1440,13 @@ return `<p>${p.lastResult==="correct"?"✅":"❌"} <b>${esc(p.subject||(q&&q.sub
 <span class="mut small">${q?esc(q.text.slice(0,90))+"…":"(subject not downloaded)"}
 · ${p.lastAt?new Date(p.lastAt).toLocaleDateString():""}</span></p>`}).join("")
 :'<p class="mut">No questions attempted yet.</p>'}</div>
-<div class="card"><h2>🏆 Live quiz history</h2>
+${QUIZ_PAUSED?"":`<div class="card"><h2>🏆 Live quiz history</h2>
 ${quizHist.length?quizHist.map(r=>`<p><b>${esc(r.title)}</b><br>
 <span class="mut small">${r.score}/${r.maxScore} marks · ${r.accuracy}% accuracy ·
 ${new Date(r.submittedAt).toLocaleString()}</span>
 <button class="btn grey sm" onclick="viewQuizResult('${r.quizId}')">Result</button></p>`).join("")
 :'<p class="mut">No live quizzes attempted yet. Daily quiz at 8 PM IST!</p>'}
-<button class="btn grey sm" onclick="go('live')">Open Live Quiz</button></div></div>
+<button class="btn grey sm" onclick="go('live')">Open Live Quiz</button></div>`}</div>
 <div class="grid g2">
 <div class="card"><h2>📚 My custom modules (${S.modules.length})</h2>
 ${S.modules.length?S.modules.slice(-6).reverse().map(m=>`<p><b>${esc(m.name)}</b>
@@ -1568,8 +1617,8 @@ Deactivation blocks the student at next login (app-level check).</p>
 ${list&&list.length?`<button class="btn sm" onclick="exportAdminUsersCsv()">⬇ Export CSV (all users)</button>
 <button class="btn grey sm" onclick="copyAdminContacts()">📋 Copy name/email/phone</button>`:""}</p>
 ${statsHtml}
-${list?`<p><input placeholder="Search by name, email, phone or target exam…" value="${esc(adminUserQ)}"
-oninput="adminUserQ=this.value;vAdmin()" style="width:100%;max-width:420px"></p>
+${list?`<p><input id="adminUserSearch" placeholder="Search by name, email, phone or target exam…" value="${esc(adminUserQ)}"
+oninput="adminUserQ=this.value;keepFocus('adminUserSearch',vAdmin)" style="width:100%;max-width:420px"></p>
 ${rows.length?`<div class="admin-users-wrap"><table class="admin-users-table">
 <tr><th>Name</th><th>Email</th><th>Phone</th><th>Target exam</th><th>Joined</th><th>Last active</th><th>Verified</th><th>Status</th><th></th></tr>
 ${rows.map(u=>`<tr><td class="au-name" data-label="Name"><b>${esc(u.name||"—")}</b></td>
@@ -1592,7 +1641,7 @@ onclick="toggleUserDisabled('${u.uid}',${!u.disabled})">${u.disabled?"Activate":
    never shown in the UI before the quiz ends, but a technical user could inspect
    the pack file — see README. Leaderboard/results live in Firestore quizResults. */
 const QUIZ_INDEX_URL="https://mbbsnotes.github.io/cqbank/data/quizzes/index.json";
-const QUIZ_PAUSED=true;let QUIZ_INDEX=null,quizIndexErr="",quizCfg={autoEnabled:false,cancelled:[],overrides:{}};
+let QUIZ_INDEX=null,quizIndexErr="",quizCfg={autoEnabled:false,cancelled:[],overrides:{}};
 let lobbyMeta=null,LQ=null,lbUnsub=null,lbRows={},cdInt=null,quizTab="all";
 S.quiz=S.quiz||{};S.quiz.results=S.quiz.results||{};S.quiz.active=S.quiz.active||null;
 if(S.quiz.notify===undefined)S.quiz.notify=true;
@@ -2503,7 +2552,8 @@ msBegin(shuffle(ids).slice(0,40),"MSqbank Revision · "+kind,"practice",0)}
 function findMsSession(ids,name,mode){S.msqbank.sessions=S.msqbank.sessions||{};
 const key=sessKey("ms",mode,name,ids);
 if(S.msqbank.sessions[key])return S.msqbank.sessions[key];
-return sessRecent(S.msqbank.sessions).find(x=>x.name===name&&(x.mode||"practice")===(mode||"practice"))||null}
+const idSet=(ids||[]).join(",");
+return sessRecent(S.msqbank.sessions).find(x=>(x.mode||"practice")===(mode||"practice")&&(x.ids||[]).join(",")===idSet)||null}
 function msBegin(ids,name,mode,secs,opts){opts=opts||{};
 const existing=opts.restart?null:findMsSession(ids,name,mode);
 if(existing&&(sessDone(existing)>0||(existing.idx||0)>0)){
