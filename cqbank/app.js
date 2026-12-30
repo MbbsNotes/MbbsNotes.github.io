@@ -1,7 +1,7 @@
 /* CqBANK Blogger embed bootstrap: inject app shell into #cqbank-app if standalone shell absent. */
 (function(){if(document.querySelector('#cbq'))return;
 var host=document.querySelector('#cqbank-app')||document.body;
-var wrap=document.createElement('div');wrap.innerHTML='<div id="cbq">\n<header class="top"><div><div class="logo">Tonystark <span>Qbank</span></div><div class="tag">NEET PG · INI-CET · FMGE · UPSC CMS · MBBS</div></div>\n<div class="sp"></div><span id="syncBadge" class="tag"></span><span id="authNav"></span>\n<button class="iconbtn" id="themeBtn" aria-label="Toggle dark mode">🌙</button></header>\n<nav class="side" id="sideNav"></nav>\n<main id="app" aria-live="polite"></main>\n<footer class="mut small" style="text-align:center;padding:18px 0">Tonystark Qbank — original branding. Questions belong to their respective sources; import only material you have rights to use.<br><a href="#" onclick="go(\'terms\');return false">Terms</a> · <a href="#" onclick="go(\'privacy\');return false">Privacy</a></footer>\n</div>\n<nav class="bottom" id="botNav"></nav>\n<dialog id="zoomDlg"><img id="zoomImg" alt="Question image enlarged"></dialog>';
+var wrap=document.createElement('div');wrap.innerHTML='<div id="cbq">\n<header class="top"><div><div class="logo">Tonystark <span>Qbank</span></div><div class="tag">NEET PG · INI-CET · FMGE · UPSC CMS · MBBS</div></div>\n<div class="sp"></div><span id="syncBadge" class="tag"></span><span id="authNav"></span>\n<button class="iconbtn" id="themeBtn" aria-label="Toggle dark mode">🌙</button></header>\n<nav class="side" id="sideNav"></nav>\n<main id="app" aria-live="polite"></main>\n<footer class="mut small" style="text-align:center;padding:18px 0">Tonystark Qbank — original branding. Questions belong to their respective sources; import only material you have rights to use.<br><a href="#" onclick="go(\'about\');return false">About</a> · <a href="#" onclick="go(\'contact\');return false">Contact</a> · <a href="#" onclick="go(\'disclaimer\');return false">Disclaimer</a> · <a href="#" onclick="go(\'terms\');return false">Terms</a> · <a href="#" onclick="go(\'privacy\');return false">Privacy</a></footer>\n</div>\n<nav class="bottom" id="botNav"></nav>\n<dialog id="zoomDlg"><img id="zoomImg" alt="Question image enlarged"></dialog>';
 while(wrap.firstChild)host.appendChild(wrap.firstChild);})();
 "use strict";
 /* CqBANK single-file app. No fake questions: bank starts empty, Admin imports real files. */
@@ -240,7 +240,7 @@ if(GATED_VIEWS.includes(v))pendingView=null;
 view=v;att=null;render()}
 function render(){document.title="Tonystark Qbank — Medical QBank for NEET PG, INI-CET, FMGE, UPSC CMS";renderNav();renderAuthNav();const m={home:vHome,qbank:vQBank,custom:vCustom,bookmarks:vBookmarks,incorrect:vIncorrect,
 revision:vRevision,performance:vPerformance,history:vHistory,settings:vSettings,admin:vAdmin,attempt:vAttempt,results:vResults,live:vLive,lobby:vLobby,quizAttempt:vQuizAttempt,quizResult:vQuizResult,
-qbsection:vQbSection,pyq:vPyq,msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy,gate:vGate,phonegate:vPhoneGate};
+qbsection:vQbSection,pyq:vPyq,msqbank:vMsqbank,msAttempt:vMsAttempt,msResults:vMsResults,login:vLogin,signup:vSignup,dashboard:vDashboard,profile:vProfile,terms:vTerms,privacy:vPrivacy,about:vAbout,contact:vContact,disclaimer:vDisclaimer,gate:vGate,phonegate:vPhoneGate};
 if(GATED_VIEWS.includes(view)&&!isAuthed()){pendingView=view;vGate()}else if(QBANK_VIEWS.includes(view)&&needsPhone()){pendingView=view;vPhoneGate()}else (m[view]||vHome)();window.scrollTo(0,0)}
 let bankLoading=false,bankLoadError="";
 function emptyBank(){if(manifestLoading&&!MANIFEST)return `<div class="card empty"><div class="big">⏳</div><h2>Loading subject list…</h2><p class="mut">Only a tiny list downloads first — subjects download when you open them.</p></div>`;
@@ -1204,9 +1204,24 @@ function vPrivacy(){$("#app").innerHTML=`<div class="card"><h1>Privacy Policy �
 <p><b>Stored:</b> your name, email, mobile number (compulsory at registration, used for account authenticity and future exam-update notifications), target exam and preparation year (profile), plus your study progress, bookmarks, modules, test and live-quiz results — so they sync across your devices.</p>
 <p><b>Passwords</b> are handled by Firebase Authentication with secure hashing. We never see or store your password, and admins can never view it.</p>
 <p><b>Leaderboards</b> show your display name, score and accuracy to other students. Nothing else from your profile is public.</p>
-<p><b>Never:</b> we do not sell your data, show third-party trackers, or share your email/mobile with anyone.</p>
+<p><b>Cookies &amp; ads:</b> this site uses browser local storage to save your progress. If advertising (such as Google AdSense) is enabled, Google and its partners may use cookies to serve ads based on your visits to this and other websites. You can opt out of personalised advertising at <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener">Google Ads Settings</a> and learn more at <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener">Google's advertising policies</a>.</p>
+<p><b>Never:</b> we do not sell your data or share your email/mobile with anyone.</p>
 <p><b>Delete:</b> you can delete your account any time from My Profile — your profile and cloud progress are removed.</p>
 <p><button class="btn grey" onclick="go('signup')">← Back to signup</button></p></div>`}
+
+function vAbout(){$("#app").innerHTML=`<div class="card"><h1>About — Tonystark Qbank</h1>
+<p>Tonystark Qbank is a free medical question bank for NEET PG, INI-CET, FMGE, UPSC CMS and MBBS students. It offers subject-wise practice questions, previous-year questions, custom modules, timed exam mode, bookmarks, test history and performance tracking so students can revise systematically and identify weak topics.</p>
+<p>The platform is run as an independent student study aid. It is not affiliated with NMC, MCC, AIIMS, NBEMS, NTA or any coaching institute, and it is not a substitute for standard textbooks or clinical judgement.</p>
+<p><button class="btn grey" onclick="go('home')">← Home</button></p></div>`}
+function vContact(){$("#app").innerHTML=`<div class="card"><h1>Contact — Tonystark Qbank</h1>
+<p>For account help, content correction, or copyright concerns, contact the admin on Telegram: <a href="https://t.me/grgadminbot" target="_blank" rel="noopener">Contact Admin</a>.</p>
+<p>If you believe any content on this site infringes your rights, please send the page link and proof of ownership through the contact above and it will be reviewed and removed if required.</p>
+<p><button class="btn grey" onclick="go('home')">← Home</button></p></div>`}
+function vDisclaimer(){$("#app").innerHTML=`<div class="card"><h1>Disclaimer — Tonystark Qbank</h1>
+<p>All questions, explanations and study material on Tonystark Qbank are provided for educational practice only. While we try to keep content accurate, errors can occur; always verify important facts from standard textbooks and official sources before relying on them.</p>
+<p>Exam names such as NEET PG, INI-CET, FMGE and UPSC CMS are used only to describe the exams this practice material is meant for. This site is not affiliated with or endorsed by NMC, MCC, AIIMS, NBEMS, NTA, or any examination authority.</p>
+<p>Nothing on this site is medical advice for any individual patient.</p>
+<p><button class="btn grey" onclick="go('home')">← Home</button></p></div>`}
 function weakTopics(limit){const m={};
 pubQ().forEach(q=>{const p=prog(q.id);if(!p||!p.attempts)return;
 const k=q.topic||"General";m[k]=m[k]||{t:0,c:0,subject:q.subject};m[k].t++;
