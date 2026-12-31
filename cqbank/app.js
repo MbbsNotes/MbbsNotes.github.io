@@ -9,7 +9,7 @@ const SUBJECTS=["Anatomy", "Anesthesia", "Biochemistry", "Cardiovascular System"
 const ICONS={"Anatomy": "🦴", "Anesthesia": "💉", "Biochemistry": "🧪", "Cardiovascular System": "❤️", "Community Medicine (PSM)": "🌍", "Dermatology": "🧴", "ENT": "👂", "Endocrine": "🦋", "Forensic Medicine": "⚖️", "GI & Hepatobiliary System": "🫃", "General Pathology": "🔬", "General Pharmacology": "💊", "General Physiology": "🫀", "Hematology": "🩸", "Immunology": "🛡️", "Microbiology": "🦠", "Neurology": "🧠", "Obstetrics and Gynecology": "🤰", "Ophthalmology": "👁️", "Orthopedics": "🦿", "Pediatrics": "🧒", "Psychiatry": "🧠", "Radiology": "🩻", "Renal & Electrolytes": "🫘", "Respiratory System": "🫁", "Rheumatology": "🦵", "Surgery": "🩹", "Grand Tests": "🏆", "Mini Tests": "⚡"};
 const EXAMS=["NEET PG","INI-CET","FMGE","UPSC CMS","MBBS","Other"];
 const DEF_FOLDERS=["Important Questions","High Yield","PYQs","Difficult Questions","Last Minute Revision","Frequently Asked","My Mistakes"];
-const QUIZ_PAUSED=true;
+const QUIZ_PAUSED=false;
 let LS="cbqbank_v1";
 const lsKeyFor=uid=>uid?"cbqbank_v1_"+uid:"cbqbank_v1_guest";
 const DEFAULT_BANK_URLS=[];const BANK_GEN="cqcore2026";
@@ -1505,12 +1505,12 @@ onclick="toggleUserDisabled('${u.uid}',${!u.disabled})">${u.disabled?"Activate":
 
 /* ---------- Live Quiz (CqBANK) ----------
    Pre-generated packs hosted as JSON (data/quizzes/, see tools/generate_quizzes.py).
-   Daily 20Q 20:00 IST · Subject 20Q 18:00 IST rotating · Weekly 100Q Sun 20:00 IST.
+   Daily 20Q 22:00 IST · Subject 20Q 18:00 IST rotating · Weekly 100Q Sun 20:00 IST.
    Scoring is client-side (free Spark plan has no Cloud Functions): answers are
    never shown in the UI before the quiz ends, but a technical user could inspect
    the pack file — see README. Leaderboard/results live in Firestore quizResults. */
 const QUIZ_INDEX_URL="https://mbbsnotes.github.io/cqbank/data/quizzes/index.json";
-let QUIZ_INDEX=null,quizIndexErr="",quizCfg={autoEnabled:false,cancelled:[],overrides:{}};
+let QUIZ_INDEX=null,quizIndexErr="",quizCfg={autoEnabled:true,cancelled:[],overrides:{}};
 let lobbyMeta=null,LQ=null,lbUnsub=null,lbRows={},cdInt=null,quizTab="all";
 S.quiz=S.quiz||{};S.quiz.results=S.quiz.results||{};S.quiz.active=S.quiz.active||null;
 if(S.quiz.notify===undefined)S.quiz.notify=true;
@@ -1536,7 +1536,7 @@ QUIZ_INDEX=await r.json();quizIndexErr=""}catch(e){quizIndexErr="Live Quiz sched
 loadQuizConfig();return QUIZ_INDEX}
 async function loadQuizConfig(){const db=fsDb();if(!db)return;
 try{const d=await db.collection("quizConfig").doc("main").get();
-if(d.exists){quizCfg={autoEnabled:false,cancelled:[],overrides:{},...d.data()};if(QUIZ_PAUSED)quizCfg.autoEnabled=false;
+if(d.exists){quizCfg={autoEnabled:true,cancelled:[],overrides:{},...d.data()};if(QUIZ_PAUSED)quizCfg.autoEnabled=false;
 if(view==="live"||view==="home")render()}}catch(e){/* rules may not be published yet; defaults apply */}}
 async function saveQuizConfig(){const db=fsDb();if(!db)return toast("Firebase not connected.");
 try{await db.collection("quizConfig").doc("main").set(quizCfg);toast("Quiz settings saved ✓")}
@@ -1594,7 +1594,7 @@ const notifs=quizNotifs();
 const sec=(title,list,empty)=>`<div class="card"><h2>${title}</h2>${list.length?
 `<div class="grid g2">${list.map(quizCard).join("")}</div>`:`<p class="mut">${empty}</p>`}</div>`;
 $("#app").innerHTML=`<h1>🏆 Live Quiz</h1>
-<p class="mut">Subject Quiz daily 6:00 PM IST · Daily Medical Quiz 8:00 PM IST · Weekly Mega Quiz Sunday 8:00 PM IST.
+<p class="mut">Subject Quiz daily 6:00 PM IST · Daily Medical Quiz 10:00 PM IST · Weekly Mega Quiz Sunday 8:00 PM IST.
 Login required for scored attempt &amp; leaderboard. One scored attempt per quiz.</p>
 ${fbUser()?"":`<p>${googleBtn("Continue with Google")} <button class="btn grey" onclick="go('settings')">Email Login / Register</button></p>`}
 ${quizCfg.autoEnabled===false?'<div class="card"><span class="pill warn">Automatic quizzes are paused by admin</span></div>':""}
