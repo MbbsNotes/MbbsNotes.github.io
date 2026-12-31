@@ -1599,7 +1599,7 @@ const sec=(title,list,empty)=>`<div class="card"><h2>${title}</h2>${list.length?
 `<div class="grid g2">${list.map(quizCard).join("")}</div>`:`<p class="mut">${empty}</p>`}</div>`;
 $("#app").innerHTML=`<h1>🏆 Live Quiz</h1>
 <p class="mut">Subject Quiz daily 6:00 PM IST · Daily Medical Quiz 10:00 PM IST · Weekly Mega Quiz Sunday 8:00 PM IST.
-Login required for scored attempt &amp; leaderboard. One scored attempt per quiz.</p>
+Guest bhi bina login attempt kar sakte hain — result is device par save hoga. Leaderboard sync ke liye login best hai. One scored attempt per quiz.</p>
 ${fbUser()?"":`<p>${googleBtn("Continue with Google")} <button class="btn grey" onclick="go('settings')">Email Login / Register</button></p>`}
 ${quizCfg.autoEnabled===false?'<div class="card"><span class="pill warn">Automatic quizzes are paused by admin</span></div>':""}
 ${notifs.length?`<div class="card"><h2>🔔 Notifications</h2>${notifs.map(n=>`<p>${esc(n)}</p>`).join("")}
@@ -1653,7 +1653,8 @@ ${st==="live"?`<p class="stat" style="text-align:center">Ends in <span data-cd="
 <div class="row" style="justify-content:center;margin-top:10px">
 ${mine?`<button class="btn" onclick="viewQuizResult('${m.quizId}')">✅ View My Result (${mine.score}/${mine.maxScore})</button>`
 :st==="live"?(u?`<button class="btn teal" onclick="joinQuiz()">▶ Join Quiz</button>`
-:`${googleBtn("Continue with Google to Join")} <button class="btn grey" onclick="go('settings')">Email Login</button>`)
+:`<button class="btn teal" onclick="joinQuiz()">▶ Join as Guest (No Login)</button>
+${googleBtn("Continue with Google")} <button class="btn grey" onclick="go('settings')">Email Login</button>`)
 :st==="upcoming"?`<button class="btn" disabled>Join opens at start time</button>`
 :st==="ended"?`<button class="btn grey" onclick="reviewEndedQuiz('${m.quizId}')">Review Questions &amp; Explanations</button>`:""}
 <button class="btn grey" onclick="showLeaderboard('${m.quizId}')">🥇 Leaderboard</button></div>
@@ -1671,12 +1672,13 @@ return{...m,questions:qs}}
 const r=await fetch(m.packUrl);if(!r.ok)throw new Error("Pack HTTP "+r.status);
 return r.json()}
 async function joinQuiz(){const m=lobbyMeta,u=fbUser();
-if(!m)return;if(!u){toast("Login required for scored attempt.");return go("settings")}
+if(!m)return;if(!u){const gn=prompt("Your name for the result (optional) — blank bhi chalega:",S.quiz.displayName||"");
+if(gn===null)return;S.quiz.displayName=gn.trim().slice(0,40);save()}
 if(quizState(m)!=="live")return toast("Quiz is not live.");
 if(quizCfg.autoEnabled===false&&!m.privateCode)return toast("Automatic quizzes are paused by admin.");
 if(S.quiz.results[m.quizId])return viewQuizResult(m.quizId);
 const db=fsDb();
-try{if(db){const done=await db.collection("quizResults").doc(m.quizId+"_"+u.uid).get();
+try{if(db&&u){const done=await db.collection("quizResults").doc(m.quizId+"_"+u.uid).get();
 if(done.exists){toast("You already submitted this quiz — one scored attempt only.");
 return showLeaderboard(m.quizId)}
 if(m.limit){const n=await participantCount(m.quizId);
@@ -1756,12 +1758,12 @@ const result={quizId:m.quizId,title:m.title,subject:m.subject,type:m.type,
 timeTakenSec:Math.max(0,Math.round((Math.min(Date.now(),Date.parse(m.endAt))-LQ.joinedAt)/1000)),
 submittedAt:Date.now(),autoSubmitted:!!auto,answers:{...LQ.answers},
 ids:qs.map(q=>q.id),qSubjects:Object.fromEntries(qs.map(q=>[q.id,q.subject])),
-subjectBreakdown:bySubj,topicBreakdown:byTopic,synced:false};
+subjectBreakdown:bySubj,topicBreakdown:byTopic,synced:false,guest:!fbUser(),displayName:myName()};
 S.quiz.results[m.quizId]=result;S.quiz.active=null;
 /* integrate with QBank: questions into bank, progress/incorrect/daily recorded once */
-const fresh=qs.filter(q=>!qById(q.id)).map(q=>({...q,published:true}));
+if(fbUser()){const fresh=qs.filter(q=>!qById(q.id)).map(q=>({...q,published:true}));
 if(fresh.length){Q.push(...fresh);persistQuestions(fresh)}
-qs.forEach(q=>{if(LQ.answers[q.id]!==undefined)recordAnswer(q,LQ.answers[q.id]===q.answer)});
+qs.forEach(q=>{if(LQ.answers[q.id]!==undefined)recordAnswer(q,LQ.answers[q.id]===q.answer)})}
 save();const doneMeta=m;LQ=null;
 await syncQuizResult(result);
 lobbyMeta=doneMeta;viewQuizResult(m.quizId);
@@ -1795,12 +1797,13 @@ $("#app").innerHTML=`<button class="btn grey sm" onclick="go('live')">← Live Q
 ${r.autoSubmitted?" · auto-submitted":""}<br>
 <span id="myRankLine" class="mut">Rank: loading leaderboard…</span><br>
 ${r.synced?'<span class="pill ok">Leaderboard synced ✓</span>'
+:r.guest&&!fbUser()?'<span class="pill warn">Guest result — saved on this device</span>'
 :'<span class="pill warn">Not synced to leaderboard yet</span> <button class="btn grey sm" onclick="syncQuizResult(S.quiz.results[\''+r.quizId+'\']).then(ok=>{toast(ok?\'Synced ✓\':\'Sync failed — rules may not be published yet\');vQuizResult()})">Retry sync</button>'}</p></div></div>
 <div class="row">
 ${ended?`<button class="btn" onclick="quizReview('${r.quizId}','all')">Review Questions</button>
 <button class="btn grey" onclick="quizReview('${r.quizId}','incorrect')">Review Incorrect</button>
-<button class="btn grey" onclick="bookmarkQuizIncorrect('${r.quizId}')">🔖 Bookmark Incorrect</button>
-<button class="btn teal" onclick="moduleFromQuizIncorrect('${r.quizId}')">🧩 Custom Module from Incorrect</button>`
+${fbUser()?`<button class="btn grey" onclick="bookmarkQuizIncorrect('${r.quizId}')">🔖 Bookmark Incorrect</button>
+<button class="btn teal" onclick="moduleFromQuizIncorrect('${r.quizId}')">🧩 Custom Module from Incorrect</button>`:""}`
 :`<span class="pill warn">Explanations unlock after quiz ends (${fmtIST(m.endAt)})</span>`}
 <button class="btn grey" onclick="showLeaderboard('${r.quizId}')">🥇 Leaderboard</button>
 <button class="btn ghost" onclick="downloadQuizResult('${r.quizId}')">⬇️ Download Result</button></div>
@@ -1897,7 +1900,7 @@ const rows=sortLeaderboard(snap.docs.map(d=>d.data()));lbRows[quizId]=rows;
 const b=$("#lbBox");if(b)b.innerHTML=`<h3>🥇 Leaderboard — ${esc(m?m.title+" · "+m.subject:quizId)} (${rows.length} participants)</h3>`
 +leaderboardHtml(quizId,rows);
 const u=fbUser(),rankLine=$("#myRankLine");
-if(rankLine&&u){const i=rows.findIndex(r=>r.uid===u.uid);
+if(rankLine&&!u){rankLine.innerHTML="Guest attempt — result is device par hai, leaderboard ranking login users ke liye sync hoti hai."}else if(rankLine&&u){const i=rows.findIndex(r=>r.uid===u.uid);
 rankLine.innerHTML=i>=0?`Rank: <b>#${i+1}</b> of ${rows.length} · Percentile: <b>${rows.length>1?Math.round((rows.length-1-i)/(rows.length-1)*100):100}%</b>`
 :"Rank: not on leaderboard yet (sync pending)"}
 },err=>{const b=$("#lbBox");if(b)b.innerHTML+=
