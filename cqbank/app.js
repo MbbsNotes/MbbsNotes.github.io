@@ -360,7 +360,12 @@ if(!ids.length)return toast("No PYQs found for "+s+".");
 startSession({name:"PYQ — "+s+" (Exam)",ids,mode:"test",timer:true,duration:Math.max(5,Math.round(ids.length*1.2)),immediate:false,neg:S.settings.neg,shuffleOpts:false})}
 function vHome(){const st=totalStats(),wk=weekly(),goal=S.settings.dailyGoal,doneToday=S.daily[today()]||0;
 const last=S.history[S.history.length-1];
-$("#app").innerHTML=`<div class="card"><h1>Welcome to Tonystark Qbank 👋</h1>
+$("#app").innerHTML=`${QUIZ_PAUSED?"":`<div id="liveBanner"><div class="card livebanner topquiz"><div class="row" style="justify-content:space-between">
+<span><span class="pill">🏆 DAILY LIVE QUIZ · 10 PM</span>
+<h2 style="margin:8px 0 2px">Daily Live Quiz — Roz Raat 10:00 PM</h2>
+<p class="mut" style="margin:2px 0">20 Questions · 20 Minutes · +4 / −1 · NEET-PG · INI-CET · FMGE<br>Leaderboard ke saath live compete karo!</p></span>
+<button class="btn" onclick="go('live')">🏆 Open Live Quiz</button></div></div></div>`}
+<div class="card"><h1>Welcome to Tonystark Qbank 👋</h1>
 <p class="mut">Premium QBank for NEET PG · INI-CET · FMGE · UPSC CMS · MBBS — ${SUBJECTS.length} sections, 325 tests, custom modules, smart revision.</p>
 <div class="row"><button class="btn" onclick="go('custom')">🧩 Create Custom Module</button>
 <button class="btn teal" onclick="go('revision')">🔁 Daily Revision</button>
@@ -369,7 +374,6 @@ ${S.activeSession&&isAuthed()?`<p style="margin-top:14px"><button class="btn" on
 last?`<p class="mut" style="margin-top:14px">Last module: <b>${esc(last.name)}</b> — ${last.correct}/${last.total} correct (${last.accuracy}%)</p>`:""}
 </div>
 ${qbankCardsHtml()}
-<div id="liveBanner"></div>
 <div class="card ms-hero"><div class="ms-logo">MS<span>qbank</span></div><p style="margin:6px 0 0;opacity:.92">Independent question bank inside Tonystark Qbank — separate tests, progress & analytics.</p><div class="row" style="margin-top:12px"><button class="btn ms-white" onclick="go('msqbank')">Open MSqbank →</button></div></div>
 ${isAuthed()?(st.total?statCards(st):emptyBank()):`<div class="card empty"><div class="big">🔐</div><h2>Login to start practicing</h2><p class="mut">Create a free account to open CQBank, MSqbank and all QBank sections.</p><div class="row" style="justify-content:center"><button class="btn" onclick="go('login')">Login</button><button class="btn teal" onclick="go('signup')">Create Account</button></div></div>`}
 <div class="grid g2" style="margin-top:16px">
@@ -387,7 +391,7 @@ return `<div class="row" style="justify-content:space-between"><span>${ICONS[s]}
 <button class="btn teal" onclick="quickRevision()">Start quick revision</button></div></div>
 <div class="card"><h2>🔎 Search QBank</h2><p class="mut small">Search covers downloaded subjects (${downloadedList().length}/${SUBJECTS.length}). </p><div class="row"><input id="gq" placeholder="Keyword, disease, subject, topic, exam, question ID…" style="flex:1;min-width:200px" value="${esc(searchQ)}">
 <button class="btn" onclick="doSearch()">Search</button></div><div id="gres"></div></div>`;
-if(searchQ)doSearch(true);loadQuizIndex().then(()=>{const b=$("#liveBanner");if(b&&view==="home"){b.innerHTML=quizBannerHtml();startCountdowns()}})}
+if(searchQ)doSearch(true);loadQuizIndex().then(()=>{const b=$("#liveBanner");if(b&&view==="home"){const qh=quizBannerHtml();if(qh)b.innerHTML=qh;startCountdowns()}})}
 function doSearch(keep){if(!canAccessQbank()){const e0=$("#gres");if(e0)e0.innerHTML='<p class="mut">🔐 <a href="#" onclick="go(\'login\');return false">Login</a> to search the QBank.</p>';return}searchQ=($("#gq")||{}).value||searchQ;const t=searchQ.trim().toLowerCase();const el=$("#gres");if(!el)return;
 if(!t){el.innerHTML="";return}
 const hits=pubQ().filter(q=>[q.text,q.subject,q.topic,q.subtopic,q.exam,q.id].join(" ").toLowerCase().includes(t)).slice(0,30);
@@ -1546,13 +1550,13 @@ return allQuizzes().filter(m=>!m.cancelled&&Date.parse(m.endAt)>now)
 .sort((a,b)=>Date.parse(a.startAt)-Date.parse(b.startAt))[0]||null}
 function quizBannerHtml(){const m=nextQuiz();if(!m)return"";
 const st=quizState(m);
-return `<div class="card livebanner"><div class="row" style="justify-content:space-between">
-<span><span class="pill ${st==="live"?"err":"ok"}">${st==="live"?"🔴 LIVE NOW":"🏆 LIVE QUIZ"}</span>
+return `<div class="card livebanner topquiz"><div class="row" style="justify-content:space-between">
+<span><span class="pill">${st==="live"?"🔴 LIVE NOW":"🏆 DAILY LIVE QUIZ · 10 PM"}</span>
 <h2 style="margin:8px 0 2px">${esc(m.title)} — ${esc(m.subject)}</h2>
-<p class="mut" style="margin:2px 0">${m.count} Questions · ${m.durationMin} Minutes · +${m.posMarks} / −${m.negMarks}<br>
+<p class="mut" style="margin:2px 0">${m.count} Questions · ${m.durationMin} Minutes · +${m.posMarks} / −${m.negMarks} · Daily Medical Quiz roz raat 10:00 PM<br>
 ${st==="live"?"Ends in <b data-cd=\""+m.endAt+"\">"+cdText(Date.parse(m.endAt)-Date.now())+"</b>"
 :"Starts "+fmtIST(m.startAt)+" · in <b data-cd=\""+m.startAt+"\">"+cdText(Date.parse(m.startAt)-Date.now())+"</b>"}</p></span>
-<button class="btn teal" onclick="openLobby('${m.quizId}')">${st==="live"?"Join Live Quiz":"View Lobby"}</button></div></div>`}
+<button class="btn" onclick="openLobby('${m.quizId}')">${st==="live"?"🔴 Join Live Quiz":"🏆 View Lobby"}</button></div></div>`}
 function startCountdowns(){clearInterval(cdInt);
 cdInt=setInterval(()=>{let crossed=false;
 document.querySelectorAll("[data-cd]").forEach(el=>{const t=Date.parse(el.dataset.cd)-Date.now();

@@ -56,6 +56,11 @@ h1{font-size:22px}.stat{font-size:23px}}
 .cal div.hit{background:var(--teal);color:#fff;font-weight:700}
 .livebanner{background:linear-gradient(135deg,var(--navy),#123a7d 60%,var(--teal));color:#fff;border:0}
 .livebanner .mut{color:rgba(255,255,255,.85)}.livebanner table td{border-color:rgba(255,255,255,.25)}
+.livebanner.topquiz{padding:22px;border:2px solid rgba(45,212,191,.65);box-shadow:0 10px 30px rgba(10,31,68,.28)}
+.livebanner.topquiz h2{font-size:26px;line-height:1.2}
+.livebanner.topquiz .btn{background:#fff;color:#0a1f44;font-size:16px;padding:13px 22px;white-space:nowrap}
+.livebanner.topquiz .pill{background:#facc15;color:#713f12}
+@media(max-width:640px){.livebanner.topquiz{padding:18px}.livebanner.topquiz h2{font-size:22px}.livebanner.topquiz .btn{width:100%;text-align:center}}
 .quizbar{position:sticky;top:0;z-index:40;background:var(--navy);color:#fff;border-radius:12px;
 padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .avatar{display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--teal);color:#fff;
