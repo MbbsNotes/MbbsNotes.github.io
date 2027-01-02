@@ -575,11 +575,13 @@ S.modules.push({...m,id:uid(),name:m.name+" (copy)",done:false});save();vCustom(
 function delModule(id){if(confirm("Delete this saved module?")){S.modules=S.modules.filter(x=>x.id!==id);save();vCustom()}}
 /* ---------- Custom module sharing via invite code (2 Jan 2027) ----------
    Share stores ONLY question refs + settings (never question text) in
-   Firestore sharedModules/{code}; until those rules are published it falls
-   back to quizRegistrations/{code} (public read, own-uid create/update
+   Firestore quizRegistrations/{code} (public read, own-uid create/update
    under the already-published rules; quizId is a distinct marker so Live
-   Quiz queries are unaffected). If Firestore is unreachable, the link
-   itself carries the module (?moduledata=...) so sharing still works.
+   Quiz queries are unaffected), or sharedModules/{code} once its rules are
+   published. The share link is ALWAYS the short ?module=CODE form: the code
+   is saved and read back verified before the link is shown, with retries;
+   on failure an error + Retry is shown, never a long ?moduledata= link.
+   Old ?moduledata= links still decode for joining (back-compat only).
    Joining is FREE for everyone (2 Jan 2027): guest code/link attempt needs no login/mobile; logged-in users also save it to Saved modules. */
 let pendingShare=null,shareJoining=false;
 const SHARE_ALPHABET="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -602,20 +604,47 @@ function decodeShareData(tok){const b=tok.replace(/-/g,"+").replace(/_/g,"/");
 const slim=JSON.parse(decodeURIComponent(escape(atob(b))));
 return{name:slim.n,ids:slim.i,subjects:slim.s,mode:slim.m,timer:!!slim.t,duration:slim.d,
 immediate:!!slim.im,neg:slim.neg,shuffleOpts:!!slim.so,creatorName:slim.c}}
+async function storeShareCode(mod){
+/* Save the 8-char code server-side and verify by reading it back, so the
+   short ?module=CODE link always works (incl. guest join). Retries with a
+   fresh code on collision; returns {code,coll} or null. Never falls back
+   to a long ?moduledata= link. */
+await waitForFirebase(12000);
+const db=fsDb();if(!db||!fbUser())return null;
+let code=mod.shareCode||newShareCode();
+for(let attempt=0;attempt<4;attempt++){
+const payload=sharePayload(mod,code);let collision=false;
+for(const coll of["quizRegistrations","sharedModules"]){
+try{const ref=db.collection(coll).doc(code);
+let ex=null;try{ex=await ref.get()}catch(e){/* sharedModules rules may deny read until published */}
+if(ex&&ex.exists&&ex.data()&&ex.data().uid&&ex.data().uid!==payload.uid){collision=true;break}
+await ref.set(payload);
+const back=await ref.get();
+if(back.exists&&back.data()&&back.data().type==="sharedModule"&&(back.data().ids||[]).length===payload.ids.length)
+return{code:code,coll:coll};
+}catch(e){console.warn("share",coll,e)}}
+if(collision){code=newShareCode();continue}
+await new Promise(r=>setTimeout(r,700*(attempt+1)))}
+return null}
 async function shareModule(id){const mod=S.modules.find(x=>x.id===id);if(!mod)return;
 if(!canAccessQbank())return go("custom");
 if(!(mod.ids||[]).length)return toast("This module has no questions to share.");
-toast("Creating invite code…");
-let code=mod.shareCode||newShareCode(),payload=sharePayload(mod,code),stored=false;
-const db=fsDb();
-if(db){for(const coll of["sharedModules","quizRegistrations"]){
-try{const ref=db.collection(coll).doc(code);const ex=await ref.get();
-if(ex.exists&&ex.data()&&ex.data().uid&&payload.uid&&ex.data().uid!==payload.uid){code=newShareCode();payload=sharePayload(mod,code);continue}
-await ref.set(payload);stored=true;mod.shareStore=coll;break}catch(e){console.warn("share",coll,e)}}}
-mod.shareCode=code;save();
-const link=stored?shareLink(code):"https://tonystarkqbank.blogspot.com/?moduledata="+encodeShareData(payload);
-showShareBox(mod,code,link,stored);
-if(view==="custom")vCustom(),showShareBox(mod,code,link,stored)}
+toast("Creating short invite link…");
+const stored=await storeShareCode(mod);
+if(!stored){showShareError(mod);return}
+mod.shareCode=stored.code;mod.shareStore=stored.coll;save();
+const link=shareLink(stored.code);
+showShareBox(mod,stored.code,link,true);
+if(view==="custom")vCustom(),showShareBox(mod,stored.code,link,true)}
+function showShareError(mod){let el=document.getElementById("shareOv");
+if(el)el.remove();el=document.createElement("div");el.id="shareOv";el.className="loadov";
+el.innerHTML=`<div class="box" style="max-width:520px;text-align:left">
+<h2>🔗 Share / Invite</h2>
+<p class="mut small"><b>${esc(mod.name)}</b> ka short invite link abhi nahi ban paya — cloud save fail hua (connection check karo). Koi lamba link nahi diya gaya hai.</p>
+<div class="row" style="margin-top:12px">
+<button class="btn teal sm" onclick="shareModule('${mod.id}')">↻ Retry</button>
+<button class="btn grey sm" onclick="document.getElementById('shareOv').remove()">Close</button></div>
+</div>`;document.body.appendChild(el)}
 function showShareBox(mod,code,link,stored){let el=document.getElementById("shareOv");
 if(el)el.remove();el=document.createElement("div");el.id="shareOv";el.className="loadov";
 const wa="https://wa.me/?text="+encodeURIComponent("🧩 Attempt my Tonystark Qbank custom module \""+mod.name+"\" ("+mod.ids.length+" questions)\nInvite code: "+code+"\nJoin here: "+link);
@@ -630,7 +659,6 @@ Friend ko code ya link bhejo. <b>Bina login/registration, bilkul free</b> same m
 <button class="btn teal sm" onclick="copyShareText(document.getElementById('shareLinkInp').value,'Link copied ✓')">📋 Copy Link</button>
 <a class="btn sm" style="background:#25d366;text-decoration:none" target="_blank" rel="noopener" href="${esc(wa)}">💬 WhatsApp</a>
 <button class="btn grey sm" onclick="document.getElementById('shareOv').remove()">Close</button></div>
-${stored?"":'<p class="mut small">Note: cloud code save nahi hua (connection/rules), isliye link me hi module data hai — link share karo, code akela kaam nahi karega.</p>'}
 </div>`;document.body.appendChild(el)}
 async function copyShareText(t,msg){try{await navigator.clipboard.writeText(t);toast(msg)}
 catch(e){const i=document.createElement("input");i.value=t;document.body.appendChild(i);i.select();
