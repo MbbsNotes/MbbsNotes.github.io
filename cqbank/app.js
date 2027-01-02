@@ -604,32 +604,64 @@ function decodeShareData(tok){const b=tok.replace(/-/g,"+").replace(/_/g,"/");
 const slim=JSON.parse(decodeURIComponent(escape(atob(b))));
 return{name:slim.n,ids:slim.i,subjects:slim.s,mode:slim.m,timer:!!slim.t,duration:slim.d,
 immediate:!!slim.im,neg:slim.neg,shuffleOpts:!!slim.so,creatorName:slim.c}}
+let lastShareError="";
+function withTimeout(promise,ms,label){return Promise.race([promise,new Promise((_,rej)=>setTimeout(()=>rej(new Error((label||"Request")+" timed out")),ms))])}
+function fsRestValue(v){if(typeof v==="boolean")return{booleanValue:v};if(Number.isInteger(v))return{integerValue:String(v)};
+if(typeof v==="number")return{doubleValue:v};if(Array.isArray(v))return{arrayValue:{values:v.map(fsRestValue)}};
+return{stringValue:String(v??"")}}
+async function storeShareViaRest(payload){
+/* Direct Firestore REST save: bypasses the SDK websocket, which can hang
+   silently on some mobile/Blogger browsers and left "Creating link…" stuck
+   forever with no error (2 Jan 2027 bug). Verified by unauthenticated
+   read-back, exactly like a guest join. */
+const u=fbUser();if(!u)throw new Error("Not signed in");
+const token=await withTimeout(u.getIdToken(),8000,"Sign-in check");
+const proj=(fbConfig()||{}).projectId||"cqbank-d2412";
+const docId=payload.code+"_"+payload.uid;
+const url="https://firestore.googleapis.com/v1/projects/"+proj+"/databases/(default)/documents/quizRegistrations/"+encodeURIComponent(docId);
+const fields={};Object.keys(payload).forEach(k=>fields[k]=fsRestValue(payload[k]));
+const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),12000);
+try{const r=await fetch(url,{method:"PATCH",signal:ctl.signal,
+headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
+body:JSON.stringify({fields})});
+if(!r.ok)throw new Error("Cloud save failed (HTTP "+r.status+")");
+const back=await fetch(url,{signal:ctl.signal});
+if(!back.ok)throw new Error("Link verify failed (HTTP "+back.status+")");
+const d=await back.json();const ids=d&&d.fields&&d.fields.ids&&d.fields.ids.arrayValue&&d.fields.ids.arrayValue.values;
+if(!ids||ids.length!==payload.ids.length)throw new Error("Link verify failed — please retry");
+return{code:payload.code,coll:"quizRegistrations"}}
+finally{clearTimeout(timer)}}
 async function storeShareCode(mod){
 /* Save the 8-char code server-side and verify by reading it back, so the
-   short ?module=CODE link always works (incl. guest join). Retries with a
-   fresh code on collision; returns {code,coll} or null. Never falls back
-   to a long ?moduledata= link. */
+   short ?module=CODE link always works (incl. guest join). REST first
+   (no SDK hang), SDK as fallback, every step time-boxed; retries with a
+   fresh code on collision; returns {code,coll} or null with
+   lastShareError set. Never falls back to a long ?moduledata= link. */
+lastShareError="";
 await waitForFirebase(12000);
-const db=fsDb();if(!db||!fbUser())return null;
+const db=fsDb();if(!db||!fbUser()){lastShareError="Firebase/sign-in not ready — reopen the app, login again, then Share.";return null}
 let code=mod.shareCode||newShareCode();
-for(let attempt=0;attempt<4;attempt++){
-const payload=sharePayload(mod,code);let collision=false;
+for(let attempt=0;attempt<3;attempt++){
+const payload=sharePayload(mod,code);
+try{return await storeShareViaRest(payload)}
+catch(e){lastShareError=(e&&e.message)||String(e);console.warn("share rest",e)}
+let collision=false;
 for(const coll of["quizRegistrations","sharedModules"]){
 try{const ref=db.collection(coll).doc(coll==="quizRegistrations"?code+"_"+payload.uid:code);
-let ex=null;try{ex=await ref.get()}catch(e){/* sharedModules rules may deny read until published */}
-if(coll==="quizRegistrations"&&!(ex&&ex.exists)){try{const q=await db.collection(coll).where("code","==",code).limit(1).get();
+let ex=null;try{ex=await withTimeout(ref.get(),8000,"Cloud check")}catch(e){}
+if(coll==="quizRegistrations"&&!(ex&&ex.exists)){try{const q=await withTimeout(db.collection(coll).where("code","==",code).limit(1).get(),8000,"Cloud check");
 if(!q.empty&&q.docs[0].data().uid!==payload.uid){collision=true;break}}catch(e){}}
 if(ex&&ex.exists&&ex.data()&&ex.data().uid&&ex.data().uid!==payload.uid){collision=true;break}
-await ref.set(payload);
-const back=await ref.get();
+await withTimeout(ref.set(payload),10000,"Cloud save");
+const back=await withTimeout(ref.get(),8000,"Link verify");
 if(back.exists&&back.data()&&back.data().type==="sharedModule"&&(back.data().ids||[]).length===payload.ids.length)
 return{code:code,coll:coll};
-}catch(e){console.warn("share",coll,e)}}
+}catch(e){lastShareError=(e&&e.message)||String(e);console.warn("share",coll,e)}}
 if(collision){code=newShareCode();continue}
 await new Promise(r=>setTimeout(r,700*(attempt+1)))}
 return null}
 async function shareModule(id){const mod=S.modules.find(x=>x.id===id);if(!mod)return;
-if(!canAccessQbank())return go("custom");
+if(!canAccessQbank()){toast(needsPhone()?"Add your mobile number first, then Share 📱":"Please login first, then Share 🔐");return go("custom")}
 if(!(mod.ids||[]).length)return toast("This module has no questions to share.");
 toast("Creating short invite link…");
 const stored=await storeShareCode(mod);
@@ -642,7 +674,7 @@ function showShareError(mod){let el=document.getElementById("shareOv");
 if(el)el.remove();el=document.createElement("div");el.id="shareOv";el.className="loadov";
 el.innerHTML=`<div class="box" style="max-width:520px;text-align:left">
 <h2>🔗 Share / Invite</h2>
-<p class="mut small"><b>${esc(mod.name)}</b> ka short invite link abhi nahi ban paya — cloud save fail hua (connection check karo). Koi lamba link nahi diya gaya hai.</p>
+<p class="mut small"><b>${esc(mod.name)}</b> ka short invite link abhi nahi ban paya — cloud save fail hua (connection check karo). Koi lamba link nahi diya gaya hai.${lastShareError?`<br><small>Reason: ${esc(lastShareError)}</small>`:""}</p>
 <div class="row" style="margin-top:12px">
 <button class="btn teal sm" onclick="shareModule('${mod.id}')">↻ Retry</button>
 <button class="btn grey sm" onclick="document.getElementById('shareOv').remove()">Close</button></div>
