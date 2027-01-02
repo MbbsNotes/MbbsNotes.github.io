@@ -615,6 +615,10 @@ const types=[...new Set(pubQ().map(q=>q.type).filter(Boolean))];
 const m=matching(b);
 const notDl=b.subjects.filter(s=>!isDownloaded(s));
 $("#app").innerHTML=`<h1>🧩 Custom Module Builder</h1>${emptyBank()}
+<div class="card"><h2>🔗 Join a shared module</h2>
+<p class="mut small">Friend ne custom module share kiya hai? Uska invite code ya link yahan daalo — same questions, same order me attempt hoga.</p>
+<div class="row"><input id="joinCode" placeholder="Invite code (e.g. AB3K9XYZ) or paste link" style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')joinSharedModule()">
+<button class="btn teal" onclick="joinSharedModule()">▶ Join & Attempt</button></div></div>
 <div class="card"><h2>1 · Subjects</h2><div class="row"><button class="btn grey sm" onclick="bAllSubj()">Select all</button>
 <button class="btn grey sm" onclick="builder.subjects=[];vCustom()">Clear all</button></div><p>
 ${SUBJECTS.map(s=>`<span class="chip ${b.subjects.includes(s)?"on":""}" onclick="bToggle('subjects','${esc(s)}')">${ICONS[s]} ${esc(s)}</span>`).join("")}</p></div>
@@ -662,12 +666,13 @@ onchange="builder.duration=parseInt(this.value)||30"></label></div>
 <button class="btn grey" onclick="builder=newBuilder();vCustom()">Reset Filters</button></div></div>
 <div class="card"><h2>Saved modules</h2>${S.modules.length?S.modules.map(mod=>`
 <p class="row" style="justify-content:space-between"><span><b>${esc(mod.name)}</b>
-<span class="mut small">${mod.ids.length} Q · ${mod.mode}${mod.done?" · completed":""}</span></span>
+<span class="mut small">${mod.ids.length} Q · ${mod.mode}${mod.done?" · completed":""}${mod.shareCode?" · 🔗 "+esc(mod.shareCode):""}${mod.sharedFrom?" · shared by "+esc(mod.sharedFrom):""}</span></span>
 <span class="row">${moduleBtnHtml(mod)}
+<button class="btn teal sm" onclick="shareModule('${mod.id}')">🔗 Share / Invite</button>
 <button class="btn grey sm" onclick="renameModule('${mod.id}')">Rename</button>
 <button class="btn grey sm" onclick="dupModule('${mod.id}')">Duplicate</button>
 <button class="btn red sm" onclick="delModule('${mod.id}')">Delete</button></span></p>`).join("")
-:'<p class="mut">No saved modules yet.</p>'}</div>`}
+:"<p class=\"mut\">No saved modules yet.</p>"}</div>`;checkPendingShare()}
 function bToggle(k,v){const a=builder[k],i=a.indexOf(v);i>=0?a.splice(i,1):a.push(v);vCustom()}
 function bAllSubj(){builder.subjects=SUBJECTS.slice();vCustom()}
 async function createModule(start){const b=builder;b.name=($("#bName")||{}).value||b.name;
@@ -693,6 +698,109 @@ if(n){m.name=n;save();vCustom()}}
 function dupModule(id){const m=S.modules.find(x=>x.id===id);
 S.modules.push({...m,id:uid(),name:m.name+" (copy)",done:false});save();vCustom()}
 function delModule(id){if(confirm("Delete this saved module?")){S.modules=S.modules.filter(x=>x.id!==id);save();vCustom()}}
+/* ---------- Custom module sharing via invite code (2 Jan 2027) ----------
+   Share stores ONLY question refs + settings (never question text) in
+   Firestore sharedModules/{code}; until those rules are published it falls
+   back to quizRegistrations/{code} (public read, own-uid create/update
+   under the already-published rules; quizId is a distinct marker so Live
+   Quiz queries are unaffected). If Firestore is unreachable, the link
+   itself carries the module (?moduledata=...) so sharing still works.
+   Joining requires the normal login + mobile gate (custom view is gated). */
+let pendingShare=null,shareJoining=false;
+const SHARE_ALPHABET="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+function newShareCode(){let c="";const a=new Uint8Array(8);
+if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(a);else for(let i=0;i<8;i++)a[i]=Math.floor(Math.random()*256);
+for(let i=0;i<8;i++)c+=SHARE_ALPHABET[a[i]%SHARE_ALPHABET.length];return c}
+function sharePayload(mod,code){const u=fbUser();return{type:"sharedModule",v:1,code:code,
+quizId:"sharedModule",uid:u?u.uid:"",creatorName:(S.profile&&S.profile.name)||window.__cbqName||"A friend",
+name:String(mod.name||"Custom Module").slice(0,120),ids:(mod.ids||[]).slice(0,500),
+subjects:(mod.subjects||[]).filter(x=>SUBJECTS.includes(x)),mode:mod.mode==="test"?"test":"practice",
+timer:!!mod.timer,duration:Math.min(600,Math.max(1,parseInt(mod.duration)||30)),
+immediate:mod.mode==="test"?false:mod.immediate!==false,
+neg:Math.min(4,Math.max(0,isNaN(parseFloat(mod.neg))?0.25:parseFloat(mod.neg))),shuffleOpts:!!mod.shuffleOpts,
+bankGen:BANK_GEN,createdAt:Date.now()}}
+function shareLink(code){return "https://tonystarkqbank.blogspot.com/?module="+code}
+function encodeShareData(payload){const slim={n:payload.name,i:payload.ids,s:payload.subjects,m:payload.mode,
+t:payload.timer?1:0,d:payload.duration,im:payload.immediate?1:0,neg:payload.neg,so:payload.shuffleOpts?1:0,c:payload.creatorName};
+return btoa(unescape(encodeURIComponent(JSON.stringify(slim)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function decodeShareData(tok){const b=tok.replace(/-/g,"+").replace(/_/g,"/");
+const slim=JSON.parse(decodeURIComponent(escape(atob(b))));
+return{name:slim.n,ids:slim.i,subjects:slim.s,mode:slim.m,timer:!!slim.t,duration:slim.d,
+immediate:!!slim.im,neg:slim.neg,shuffleOpts:!!slim.so,creatorName:slim.c}}
+async function shareModule(id){const mod=S.modules.find(x=>x.id===id);if(!mod)return;
+if(!canAccessQbank())return go("custom");
+if(!(mod.ids||[]).length)return toast("This module has no questions to share.");
+toast("Creating invite code…");
+let code=mod.shareCode||newShareCode(),payload=sharePayload(mod,code),stored=false;
+const db=fsDb();
+if(db){for(const coll of["sharedModules","quizRegistrations"]){
+try{const ref=db.collection(coll).doc(code);const ex=await ref.get();
+if(ex.exists&&ex.data()&&ex.data().uid&&payload.uid&&ex.data().uid!==payload.uid){code=newShareCode();payload=sharePayload(mod,code);continue}
+await ref.set(payload);stored=true;mod.shareStore=coll;break}catch(e){console.warn("share",coll,e)}}}
+mod.shareCode=code;save();
+const link=stored?shareLink(code):"https://tonystarkqbank.blogspot.com/?moduledata="+encodeShareData(payload);
+showShareBox(mod,code,link,stored);
+if(view==="custom")vCustom(),showShareBox(mod,code,link,stored)}
+function showShareBox(mod,code,link,stored){let el=document.getElementById("shareOv");
+if(el)el.remove();el=document.createElement("div");el.id="shareOv";el.className="loadov";
+const wa="https://wa.me/?text="+encodeURIComponent("🧩 Attempt my Tonystark Qbank custom module \""+mod.name+"\" ("+mod.ids.length+" questions)\nInvite code: "+code+"\nJoin here: "+link);
+el.innerHTML=`<div class="box" style="max-width:520px;text-align:left">
+<h2>🔗 Share / Invite</h2>
+<p class="mut small"><b>${esc(mod.name)}</b> · ${mod.ids.length} questions · ${mod.mode==="test"?"Test":"Practice"}${mod.timer?" · ⏱ "+(mod.duration||30)+" min":""}<br>
+Friend ko code ya link bhejo. Login ke baad same module attempt hoga.</p>
+<p style="text-align:center;font-size:30px;font-weight:800;letter-spacing:3px;margin:10px 0">${esc(code)}</p>
+<label class="f">Invite link<input id="shareLinkInp" readonly value="${esc(link)}" onclick="this.select()"></label>
+<div class="row" style="margin-top:12px">
+<button class="btn sm" onclick="copyShareText('${esc(code)}','Code copied ✓')">📋 Copy Code</button>
+<button class="btn teal sm" onclick="copyShareText(document.getElementById('shareLinkInp').value,'Link copied ✓')">📋 Copy Link</button>
+<a class="btn sm" style="background:#25d366;text-decoration:none" target="_blank" rel="noopener" href="${esc(wa)}">💬 WhatsApp</a>
+<button class="btn grey sm" onclick="document.getElementById('shareOv').remove()">Close</button></div>
+${stored?"":'<p class="mut small">Note: cloud code save nahi hua (connection/rules), isliye link me hi module data hai — link share karo, code akela kaam nahi karega.</p>'}
+</div>`;document.body.appendChild(el)}
+async function copyShareText(t,msg){try{await navigator.clipboard.writeText(t);toast(msg)}
+catch(e){const i=document.createElement("input");i.value=t;document.body.appendChild(i);i.select();
+try{document.execCommand("copy");toast(msg)}catch(_){toast("Copy failed — long-press to copy.")}i.remove()}}
+function parseShareInput(raw){raw=String(raw||"").trim();if(!raw)return null;
+try{const u=new URL(raw);const md=u.searchParams.get("moduledata");if(md)return{data:md};
+const mc=u.searchParams.get("module");if(mc)return{code:mc.trim().toUpperCase()}}catch(e){}
+const m=raw.match(/moduledata=([A-Za-z0-9\-_]+)/);if(m)return{data:m[1]};
+const c=raw.toUpperCase().replace(/[^A-Z0-9]/g,"");
+if(/^[A-Z0-9]{6,12}$/.test(c))return{code:c};
+if(raw.length>40)return{data:raw};return null}
+async function fetchSharedModule(code){const db=fsDb();if(!db)throw new Error("Firebase not connected");
+for(const coll of["sharedModules","quizRegistrations"]){
+try{const d=await db.collection(coll).doc(code).get();
+if(d.exists&&d.data()&&d.data().type==="sharedModule")return d.data()}catch(e){console.warn("join",coll,e)}}
+return null}
+async function joinSharedModule(raw){if(shareJoining)return;
+if(!canAccessQbank()){pendingShare=raw||(($("#joinCode")||{}).value||"");return go("custom")}
+raw=raw!=null?raw:(($("#joinCode")||{}).value||"");
+const parsed=parseShareInput(raw);
+if(!parsed)return toast("Enter a valid invite code or link.");
+shareJoining=true;toast("Joining shared module…");
+try{let p=null;
+if(parsed.data){try{p=decodeShareData(parsed.data)}catch(e){toast("That invite link looks damaged.");return}}
+else{p=await fetchSharedModule(parsed.code);
+if(!p){toast("Invite code not found: "+parsed.code+" — check the code and try again.");return}}
+const ids=[...new Set((p.ids||[]).filter(x=>typeof x==="string"))].slice(0,500);
+if(!ids.length)return toast("Shared module has no questions.");
+let mod=S.modules.find(x=>parsed.code&&x.shareCode===parsed.code&&(x.ids||[]).join(",")===ids.join(","));
+if(!mod){mod={id:uid(),name:String(p.name||"Shared Module").slice(0,120),ids:ids,
+subjects:(p.subjects||[]).filter(x=>SUBJECTS.includes(x)),
+mode:p.mode==="test"?"test":"practice",timer:!!p.timer,
+duration:Math.min(600,Math.max(1,parseInt(p.duration)||30)),
+immediate:p.mode==="test"?false:p.immediate!==false,
+neg:Math.min(4,Math.max(0,isNaN(parseFloat(p.neg))?0.25:parseFloat(p.neg))),shuffleOpts:!!p.shuffleOpts,
+createdAt:Date.now(),done:false,shareCode:parsed.code||null,
+sharedFrom:String(p.creatorName||"A friend").slice(0,60)};
+S.modules.push(mod);save()}
+toast("Joined: "+mod.name+" ("+ids.length+" Q) ✓");
+await startSaved(mod.id);
+if(view==="custom")toast("Module saved in your Saved modules ✓")}
+catch(e){console.warn(e);toast("Could not join — check connection and try again.")}
+finally{shareJoining=false}}
+function checkPendingShare(){if(pendingShare!=null&&canAccessQbank()&&view==="custom"){
+const raw=pendingShare;pendingShare=null;setTimeout(()=>joinSharedModule(raw),300)}}
 /* ---------- Attempt interface ---------- */
 let timerInt=null;
 function findCqSession(mod,ids){S.sessions=S.sessions||{};
@@ -1460,7 +1568,8 @@ ${new Date(r.submittedAt).toLocaleString()}</span>
 <div class="card"><h2>📚 My custom modules (${S.modules.length})</h2>
 ${S.modules.length?S.modules.slice(-6).reverse().map(m=>`<p><b>${esc(m.name)}</b>
 <span class="mut small">${(m.ids||[]).length} questions</span>
-<button class="btn grey sm" onclick="startSaved('${m.id}')">Start</button></p>`).join("")
+<button class="btn grey sm" onclick="startSaved('${m.id}')">Start</button>
+<button class="btn teal sm" onclick="shareModule('${m.id}')">🔗 Share</button></p>`).join("")
 :'<p class="mut">No saved modules yet.</p>'}
 <button class="btn grey sm" onclick="go('custom')">Create module</button></div>
 <div class="card"><h2>⚠️ Weak topics</h2>
@@ -2724,8 +2833,11 @@ $("#themeBtn").textContent=document.body.classList.contains("dark")?"☀️":"�
 $("#themeBtn").addEventListener("click",toggleTheme);
 (async function init(){if(S.settings.theme==="dark"){document.body.classList.add("dark");$("#themeBtn").textContent="☀️"}
 render();initFirebase();loadQuizIndex();
-try{const qc=new URLSearchParams(location.search).get("quiz");
-if(qc)setTimeout(()=>openPrivateQuiz(qc.trim().toUpperCase()),800)}catch(e){}
+try{const sp=new URLSearchParams(location.search);const qc=sp.get("quiz");
+if(qc)setTimeout(()=>openPrivateQuiz(qc.trim().toUpperCase()),800);
+const mc=sp.get("module"),md=sp.get("moduledata");
+if(mc||md){pendingShare=md?("moduledata="+md):mc.trim().toUpperCase();
+setTimeout(()=>go("custom"),600)}}catch(e){}
 $("#syncBadge").textContent="☁️ Login to sync"})();
 </script>
 </body></html>
