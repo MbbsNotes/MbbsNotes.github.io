@@ -589,7 +589,7 @@ function newShareCode(){let c="";const a=new Uint8Array(8);
 if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(a);else for(let i=0;i<8;i++)a[i]=Math.floor(Math.random()*256);
 for(let i=0;i<8;i++)c+=SHARE_ALPHABET[a[i]%SHARE_ALPHABET.length];return c}
 function sharePayload(mod,code){const u=fbUser();return{type:"sharedModule",v:1,code:code,
-quizId:"sharedModule",uid:u?u.uid:"",creatorName:(S.profile&&S.profile.name)||window.__cbqName||"A friend",
+quizId:code,uid:u?u.uid:"",creatorName:(S.profile&&S.profile.name)||window.__cbqName||"A friend",
 name:String(mod.name||"Custom Module").slice(0,120),ids:(mod.ids||[]).slice(0,5000),
 subjects:(mod.subjects||[]).filter(x=>SUBJECTS.includes(x)),mode:mod.mode==="test"?"test":"practice",
 timer:!!mod.timer,duration:Math.min(600,Math.max(1,parseInt(mod.duration)||30)),
@@ -615,8 +615,10 @@ let code=mod.shareCode||newShareCode();
 for(let attempt=0;attempt<4;attempt++){
 const payload=sharePayload(mod,code);let collision=false;
 for(const coll of["quizRegistrations","sharedModules"]){
-try{const ref=db.collection(coll).doc(code);
+try{const ref=db.collection(coll).doc(coll==="quizRegistrations"?code+"_"+payload.uid:code);
 let ex=null;try{ex=await ref.get()}catch(e){/* sharedModules rules may deny read until published */}
+if(coll==="quizRegistrations"&&!(ex&&ex.exists)){try{const q=await db.collection(coll).where("code","==",code).limit(1).get();
+if(!q.empty&&q.docs[0].data().uid!==payload.uid){collision=true;break}}catch(e){}}
 if(ex&&ex.exists&&ex.data()&&ex.data().uid&&ex.data().uid!==payload.uid){collision=true;break}
 await ref.set(payload);
 const back=await ref.get();
@@ -674,6 +676,8 @@ async function fetchSharedModule(code){const db=fsDb();if(!db)throw new Error("F
 for(const coll of["sharedModules","quizRegistrations"]){
 try{const d=await db.collection(coll).doc(code).get();
 if(d.exists&&d.data()&&d.data().type==="sharedModule")return d.data()}catch(e){console.warn("join",coll,e)}}
+try{const q=await db.collection("quizRegistrations").where("code","==",code).limit(1).get();
+if(!q.empty&&q.docs[0].data().type==="sharedModule")return q.docs[0].data()}catch(e){console.warn("join query",e)}
 return null}
 async function waitForFirebase(ms){const t0=Date.now();
 while(Date.now()-t0<(ms||9000)){if(fsDb()&&authReady)return true;
