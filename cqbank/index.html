@@ -726,7 +726,7 @@ if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(a);else for(let 
 for(let i=0;i<8;i++)c+=SHARE_ALPHABET[a[i]%SHARE_ALPHABET.length];return c}
 function sharePayload(mod,code){const u=fbUser();return{type:"sharedModule",v:1,code:code,
 quizId:"sharedModule",uid:u?u.uid:"",creatorName:(S.profile&&S.profile.name)||window.__cbqName||"A friend",
-name:String(mod.name||"Custom Module").slice(0,120),ids:(mod.ids||[]).slice(0,500),
+name:String(mod.name||"Custom Module").slice(0,120),ids:(mod.ids||[]).slice(0,5000),
 subjects:(mod.subjects||[]).filter(x=>SUBJECTS.includes(x)),mode:mod.mode==="test"?"test":"practice",
 timer:!!mod.timer,duration:Math.min(600,Math.max(1,parseInt(mod.duration)||30)),
 immediate:mod.mode==="test"?false:mod.immediate!==false,
@@ -824,7 +824,7 @@ if(parsed.data){try{p=decodeShareData(parsed.data)}catch(e){toast("That invite l
 else{await waitForFirebase();
 p=await fetchSharedModule(parsed.code);
 if(!p){toast("Invite code not found: "+parsed.code+" — check the code and try again.");return}}
-const ids=[...new Set((p.ids||[]).filter(x=>typeof x==="string"))].slice(0,500);
+const ids=[...new Set((p.ids||[]).filter(x=>typeof x==="string"))].slice(0,5000);
 if(!ids.length)return toast("Shared module has no questions.");
 const base={name:String(p.name||"Shared Module").slice(0,120),ids:ids,
 subjects:(p.subjects||[]).filter(x=>SUBJECTS.includes(x)),
